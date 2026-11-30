@@ -849,8 +849,13 @@ function setInverterFieldMode(kitBased) {
 }
 
 function listBrandInverterTiers() {
-    const systemType = document.getElementById('systemType').value;
-    const brand = document.getElementById('inverterBrand').value;
+    return listInverterTiers(
+        document.getElementById('systemType').value,
+        document.getElementById('inverterBrand').value
+    );
+}
+
+function listInverterTiers(systemType, brand) {
     const config = ((rates.inverters || {})[systemType] || {})[brand] || {};
     const tiers = config.pricingTiers || {};
     const rows = [];
@@ -1448,6 +1453,18 @@ function nearestPanelCount(targetKW, panelWattage) {
     return best < 1 ? 1 : best;
 }
 
+// Panels for each part of the system. A mixed split is counted from its total kW, so rounding
+// the parts separately cannot add or drop a panel. The last part takes what is left (at least 1).
+function splitPanelCounts(segments, panelWattage) {
+    const counts = segments.map(s => nearestPanelCount(s.kW, panelWattage));
+    if (counts.length > 1) {
+        const totalKW = segments.reduce((sum, s) => sum + s.kW, 0);
+        const otherPanels = counts.slice(0, -1).reduce((sum, count) => sum + count, 0);
+        counts[counts.length - 1] = Math.max(1, nearestPanelCount(totalKW, panelWattage) - otherPanels);
+    }
+    return counts;
+}
+
 // Pick the available wattage whose nearest panel count lands closest to the requested kW
 function bestWattageForSize(capacities, targetKW) {
     const watts = (capacities || []).map(w => parseInt(w, 10)).filter(w => w > 0);
@@ -1616,10 +1633,11 @@ function updatePanelCount() {
         
         // Mixed split gets its own per-segment summary; ± still changes the total
         if (selection.category === 'mixed') {
-            const segments = selection.segments.map(s => ({
+            const panelCounts = splitPanelCounts(selection.segments, panelCapacity);
+            const segments = selection.segments.map((s, i) => ({
                 label: s.key === 'nonDcr' ? 'Non-DCR' : 'DCR',
                 requestedKW: s.kW,
-                panels: nearestPanelCount(s.kW, panelCapacity)
+                panels: panelCounts[i]
             }));
             
             const recommendedTotal = segments.reduce((sum, s) => sum + s.panels, 0) || 1;
@@ -2064,8 +2082,9 @@ function calculateQuotation(params) {
     const overrideCount = parseInt(panelCountOverride, 10);
     const hasOverride = Number.isInteger(overrideCount) && overrideCount >= 1;
     
-    const panelSegments = requestedSegments.map(s => {
-        let panels = nearestPanelCount(s.kW, numPanelCapacity);
+    const panelCounts = splitPanelCounts(requestedSegments, numPanelCapacity);
+    const panelSegments = requestedSegments.map((s, i) => {
+        let panels = panelCounts[i];
         if (hasOverride && requestedSegments.length === 1) {
             panels = overrideCount;
         }
@@ -3496,6 +3515,9 @@ form.addEventListener('submit', async (e) => {
 
 function quoteRateListAmount(brand, panelType, category, systemSize) {
     const mixed = category === 'mixed';
+    const phaseType = systemSize < THREE_PHASE_FROM_KW ? '1ph' : '3ph';
+    // Use the inverter the form selects by default, so the list matches a real quote
+    const inverter = defaultInverterTier(listInverterTiers('ongrid', 'polycab'), systemSize, phaseType);
     const quotation = calculateQuotation({
         systemSize,
         panelBrand: brand,
@@ -3504,12 +3526,13 @@ function quoteRateListAmount(brand, panelType, category, systemSize) {
         panelCategory: mixed ? 'mixed' : category,
         dcrCapacity: mixed ? 3 : '',
         nonDcrCapacity: mixed ? Math.max(0, systemSize - 3) : '',
-        inverterCapacity: systemSize,
+        inverterCapacity: inverter.kw,
+        inverterTierKey: inverter.key,
         inverterBrand: 'polycab',
         systemType: 'ongrid',
         batteryBackup: 'no',
         structureBrand: 'tata',
-        phaseType: systemSize <= 5 ? '1ph' : '3ph',
+        phaseType,
         siteType: 'standard',
         numberOfFloors: 1,
         commission: 0,
@@ -3541,7 +3564,7 @@ function generatePriceListPDF(generatedOn = new Date()) {
             title: 'Adani / Waaree',
             brand: 'adani',
             note: 'Adani live rates (Waaree grouped with Adani)',
-            fallback: { title: 'Waaree', brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
+            fallback: { brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
         },
         { title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
     ];
@@ -3556,7 +3579,7 @@ function generatePriceListPDF(generatedOn = new Date()) {
     groups.forEach(mainGroup => {
         techs.forEach(tech => {
             const group = mainGroup.fallback && !isPanelTypeAvailable(mainGroup.brand, tech.type)
-                ? mainGroup.fallback
+                ? { ...mainGroup, ...mainGroup.fallback }
                 : mainGroup;
             if (!first) doc.addPage('a4', 'landscape');
             first = false;
