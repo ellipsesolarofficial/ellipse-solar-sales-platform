@@ -909,6 +909,29 @@ function defaultInverterTier(tiers, systemSize, phaseKey) {
     return candidates.slice().sort((a, b) => (a.mppt || 0) - (b.mppt || 0) || String(a.key).localeCompare(String(b.key)))[0];
 }
 
+// From 6 kW up the connection is 3 phase, so choosing such a size selects 3 phase.
+// Going back below 6 kW restores the phase this replaced, unless one was picked since.
+const THREE_PHASE_FROM_KW = 6;
+let phaseBeforeAutoSwitch = null;
+
+function applyDefaultPhaseForSize() {
+    const phaseSelect = document.getElementById('phaseType');
+    const systemSize = parseFloat(document.getElementById('systemSize').value) || 0;
+
+    if (systemSize < THREE_PHASE_FROM_KW) {
+        if (phaseBeforeAutoSwitch !== null) phaseSelect.value = phaseBeforeAutoSwitch;
+        phaseBeforeAutoSwitch = null;
+        return;
+    }
+
+    // Leave the phase alone when the selected inverter brand has no 3 phase model
+    const hasThreePhaseModel = listBrandInverterTiers().some(tier => tier.phase === '3Ph');
+    if (hasThreePhaseModel && phaseSelect.value !== '3ph') {
+        phaseBeforeAutoSwitch = phaseSelect.value;
+        phaseSelect.value = '3ph';
+    }
+}
+
 function fillStandardInverterOptions() {
     const select = document.getElementById('inverterCapacityKit');
     const hidden = document.getElementById('inverterCapacity');
@@ -984,6 +1007,7 @@ function applySelectedKitSku() {
     const phaseSelect = document.getElementById('phaseType');
     if (phaseSelect && phaseSelect.value !== kit.phase) {
         phaseSelect.value = kit.phase;
+        phaseBeforeAutoSwitch = null;
     }
 
     const panelTypeSelect = document.getElementById('panelType');
@@ -1152,7 +1176,8 @@ function updateKitMode(options) {
 
 function restoreNonKitSelectors() {
     const sizeSelect = document.getElementById('systemSize');
-    if (sizeSelect && sizeSelect.dataset.kitMode === '1') {
+    const leavingKit = !!(sizeSelect && sizeSelect.dataset.kitMode === '1');
+    if (leavingKit) {
         fillStandardSystemSizes(sizeSelect.value);
     }
     setInverterFieldMode(false);
@@ -1162,6 +1187,7 @@ function restoreNonKitSelectors() {
     if (inverterSelect && (inverterSelect.value === 'kit' || !inverterSelect.value || (inverterSelect.options.length === 1 && (inverterSelect.options[0].value === 'kit' || inverterSelect.options[0].value === '')))) {
         updateInverterBrands();
     }
+    if (leavingKit) applyDefaultPhaseForSize();
     fillStandardInverterOptions();
 }
 
@@ -1657,6 +1683,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (!isKitBrand(document.getElementById('panelBrand').value)) {
                 updatePanelCapacityByType();
+                applyDefaultPhaseForSize();
                 fillStandardInverterOptions();
             } else {
                 updatePanelCount();
@@ -1761,6 +1788,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const phaseTypeSelect = document.getElementById('phaseType');
     if (phaseTypeSelect) {
         phaseTypeSelect.addEventListener('change', function() {
+            phaseBeforeAutoSwitch = null;
             if (isKitBrand(document.getElementById('panelBrand').value)) updateKitMode();
             else fillStandardInverterOptions();
         });
