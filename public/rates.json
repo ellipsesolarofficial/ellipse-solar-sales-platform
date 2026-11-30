@@ -4,32 +4,38 @@
       "name": "INA",
       "monoperc": {
         "dcr": {
-          "pricePerWatt": 22.5
-        },
-        "nonDcr": {
-          "pricePerWatt": 13.3
-        },
-        "capacities": [
-          540,
-          545,
-          550
-        ],
-        "defaultCapacity": 545
-      },
-      "topcon": {
-        "dcr": {
-          "pricePerWatt": 23.2
+          "pricePerWatt": 21.5,
+          "pricePerWattByCapacity": {
+            "500": 21.75
+          },
+          "capacities": [
+            500,
+            550
+          ]
         },
         "nonDcr": {
           "pricePerWatt": 13.5
         },
         "capacities": [
-          600,
-          610,
-          615,
-          625
+          550
         ],
-        "defaultCapacity": 610
+        "defaultCapacity": 550
+      },
+      "topcon": {
+        "dcr": {
+          "pricePerWatt": 22.7
+        },
+        "nonDcr": {
+          "pricePerWatt": 12.75,
+          "capacities": [
+            600,
+            620
+          ]
+        },
+        "capacities": [
+          600
+        ],
+        "defaultCapacity": 600
       },
       "warranty": 30,
       "profitByCapacity": {
@@ -86,6 +92,7 @@
     "adani": {
       "name": "Adani",
       "monoperc": {
+        "available": false,
         "dcr": {
           "pricePerWatt": 22.6
         },
@@ -102,28 +109,21 @@
       },
       "topcon": {
         "dcr": {
-          "pricePerWatt": 25.6
+          "pricePerWatt": 24.5
         },
         "nonDcr": {
-          "pricePerWatt": 13.4,
-          "pricePerWattByCapacity": {
-            "630": 12.6
-          }
+          "pricePerWatt": 13.4
         },
         "capacities": [
-          610,
-          615,
-          620,
-          625,
-          630
+          625
         ],
-        "defaultCapacity": 610
+        "defaultCapacity": 625
       },
       "warranty": 25,
       "profitByCapacity": {
         "3": 40000,
         "4": 50500,
-        "5": 60500,
+        "5": 59769,
         "6": 68000,
         "7": 75500,
         "8": 83000,
@@ -169,6 +169,9 @@
         "48": 288000,
         "49": 293000,
         "50": 298000
+      },
+      "profitByCapacity3ph": {
+        "5": 49979
       }
     },
     "waree": {
@@ -189,7 +192,7 @@
       },
       "topcon": {
         "dcr": {
-          "pricePerWatt": 26
+          "pricePerWatt": 24.4
         },
         "nonDcr": {
           "pricePerWatt": 13.5
@@ -211,7 +214,7 @@
       "profitByCapacity": {
         "3": 40000,
         "4": 50500,
-        "5": 60500,
+        "5": 64173,
         "6": 68000,
         "7": 75500,
         "8": 83000,
@@ -257,6 +260,9 @@
         "48": 288000,
         "49": 293000,
         "50": 298000
+      },
+      "profitByCapacity3ph": {
+        "5": 54383
       }
     },
     "tata": {
@@ -1833,7 +1839,7 @@
     "vendorLoginCharges": 0,
     "transportation": 2000,
     "miscellaneous": 3000,
-    "discom": 2000,
+    "discom": 1500,
     "civilWorkMaterialPerKW": 500,
     "batteryInstallation": 3000
   },

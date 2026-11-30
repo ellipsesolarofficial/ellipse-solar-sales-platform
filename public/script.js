@@ -619,13 +619,41 @@ function refreshLoanDetails() {
     showLoanDetails(lastQuotedFinalAmount);
 }
 
-// Available wattages for the selected brand + panel technology
-function getBrandCapacityConfig(panelBrand, panelType) {
+// A brand can switch off a panel technology it has no stock of ("available": false)
+function isPanelTypeAvailable(panelBrand, panelType) {
+    const techKey = panelType === 'monoperc_bifacial' ? 'monoperc' : 'topcon';
+    const brandConfig = (rates.solarPanels && rates.solarPanels[panelBrand]) || {};
+    return !(brandConfig[techKey] && brandConfig[techKey].available === false);
+}
+
+// Show only the panel types this brand has, and move off one it does not
+function syncPanelTypeOptions() {
+    const select = document.getElementById('panelType');
+    const panelBrand = document.getElementById('panelBrand').value;
+    const options = Array.from(select.options);
+    options.forEach(option => {
+        const available = isPanelTypeAvailable(panelBrand, option.value);
+        option.disabled = !available;
+        option.hidden = !available;
+    });
+    if (!isPanelTypeAvailable(panelBrand, select.value)) {
+        const firstAvailable = options.find(option => !option.disabled);
+        if (firstAvailable) select.value = firstAvailable.value;
+    }
+}
+
+// Available wattages for the selected brand + panel technology.
+// DCR / Non-DCR can carry its own list; otherwise (and for mixed) the shared list is used.
+function getBrandCapacityConfig(panelBrand, panelType, panelCategory) {
     const techKey = panelType === 'monoperc_bifacial' ? 'monoperc' : 'topcon';
     const brandConfig = (rates.solarPanels && rates.solarPanels[panelBrand]) || rates.solarPanels.ina;
     const tech = brandConfig[techKey] || {};
-    const capacities = Array.isArray(tech.capacities) && tech.capacities.length
-        ? tech.capacities
+    const categoryCapacities = tech[panelCategory] && tech[panelCategory].capacities;
+    const listed = Array.isArray(categoryCapacities) && categoryCapacities.length
+        ? categoryCapacities
+        : tech.capacities;
+    const capacities = Array.isArray(listed) && listed.length
+        ? listed
         : (techKey === 'topcon' ? [600, 610, 615, 620] : [540, 545, 550]);
     const defaultCapacity = capacities.includes(tech.defaultCapacity)
         ? tech.defaultCapacity
@@ -1137,12 +1165,15 @@ function restoreNonKitSelectors() {
     fillStandardInverterOptions();
 }
 
-// Function to update panel capacity options based on brand and panel type
-function updatePanelCapacityByType() {
+// Function to update panel capacity options based on brand, panel type and DCR / Non-DCR
+function updatePanelCapacityByType(options) {
+    syncPanelTypeOptions();
     const panelType = document.getElementById('panelType').value;
     const panelBrand = document.getElementById('panelBrand').value;
+    const panelCategory = document.getElementById('panelCategory').value;
     const panelCapacitySelect = document.getElementById('panelCapacity');
-    const { capacities, defaultCapacity } = getBrandCapacityConfig(panelBrand, panelType);
+    const previousWatt = parseInt(panelCapacitySelect.value, 10);
+    const { capacities, defaultCapacity } = getBrandCapacityConfig(panelBrand, panelType, panelCategory);
     const systemSize = parseFloat(document.getElementById('systemSize').value) || 0;
     const sizeAwareDefault = panelBrand === 'waree' && capacities.includes(defaultCapacity)
         ? defaultCapacity
@@ -1150,7 +1181,10 @@ function updatePanelCapacityByType() {
     
     panelCapacitySelect.innerHTML = '';
     
-    const selectedWatt = capacities.includes(sizeAwareDefault) ? sizeAwareDefault : defaultCapacity;
+    const keepPrevious = options && options.keepSelection && capacities.includes(previousWatt);
+    const selectedWatt = keepPrevious
+        ? previousWatt
+        : (capacities.includes(sizeAwareDefault) ? sizeAwareDefault : defaultCapacity);
     
     capacities.forEach(watt => {
         const option = document.createElement('option');
@@ -1636,6 +1670,9 @@ document.addEventListener('DOMContentLoaded', function() {
         panelCategorySelect.addEventListener('change', function() {
             resetPanelCountAdjustment();
             updateMixedSplitVisibility(this.value === 'mixed');
+            if (!isKitBrand(document.getElementById('panelBrand').value)) {
+                updatePanelCapacityByType({ keepSelection: true });
+            }
             updateKitMode();
             updateSubsidyEligibility();
             refreshLoanDetails();
@@ -1776,9 +1813,14 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // Fixed profit for this brand + system size. The table value is used as-is.
-function getBrandProfit(brandConfig, systemSize) {
+// A size listed in profitByCapacity3ph uses that profit on 3 phase instead.
+function getBrandProfit(brandConfig, systemSize, phaseType) {
     const table = brandConfig && brandConfig.profitByCapacity;
     const key = String(Math.round(systemSize));
+    const threePhaseTable = brandConfig && brandConfig.profitByCapacity3ph;
+    if (normalizePhase(phaseType) === '3ph' && threePhaseTable && threePhaseTable[key] != null) {
+        return Number(threePhaseTable[key]) || 0;
+    }
     if (table && table[key] != null) {
         return Number(table[key]) || 0;
     }
@@ -1914,7 +1956,7 @@ function calculateQuotation(params) {
     
     // Ensure numeric values are properly parsed
     const numSystemSize = parseFloat(systemSize) || 0;
-    const { capacities: brandCapacities, defaultCapacity: brandDefaultCapacity } = getBrandCapacityConfig(panelBrand, panelType);
+    const { capacities: brandCapacities, defaultCapacity: brandDefaultCapacity } = getBrandCapacityConfig(panelBrand, panelType, panelCategory);
     const parsedCapacity = parseInt(panelCapacity, 10);
     const sizeAwareDefault = panelBrand === 'waree' && brandCapacities.includes(brandDefaultCapacity)
         ? brandDefaultCapacity
@@ -1935,6 +1977,9 @@ function calculateQuotation(params) {
     
     // Get panel brand config
     const brandConfig = rates.solarPanels[panelBrand] || rates.solarPanels['ina'];
+    if (!isPanelTypeAvailable(panelBrand, panelType)) {
+        throw new Error(`${brandConfig.name} ${techKey === 'monoperc' ? 'MonoPERC' : 'TOPCon'} panels are not available right now.`);
+    }
     const rateFor = key => {
         const bucket = (brandConfig[techKey] && brandConfig[techKey][key]) || {};
         const byCapacity = bucket.pricePerWattByCapacity || {};
@@ -2354,8 +2399,8 @@ function calculateQuotation(params) {
     
     const totalAdditionalCharges = Object.values(additionalCharges).reduce((sum, val) => sum + val, 0);
     
-    // 5. Profit for this brand at this system size
-    const profitAmount = getBrandProfit(brandConfig, kit ? kit.dcKw : numSystemSize);
+    // 5. Profit for this brand at this system size and phase
+    const profitAmount = getBrandProfit(brandConfig, kit ? kit.dcKw : numSystemSize, phaseType);
     
     // 6. Calculate totals - GST applied on overall price (material + profit + additional + commission - discount)
     const totalMaterialCost = kitBaseCost + panelBaseCost + inverterBaseCost + batteryBaseCost + batteryInverterCost + totalComponentsCost;
@@ -2748,7 +2793,7 @@ function displayQuotation(data) {
             </tr>
             ` : ''}
             <tr>
-                <td>Miscellaneous</td>
+                <td>Commission</td>
                 <td>${formatCurrency(q.breakdown.miscellaneous)}</td>
             </tr>
             <tr>
@@ -3464,7 +3509,12 @@ function generatePriceListPDF(generatedOn = new Date()) {
     const dated = priceListDateParts(generatedOn);
     const sizes = Array.from({ length: 18 }, (_, i) => i + 3);
     const groups = [
-        { title: 'Adani / Waaree', brand: 'adani', note: 'Adani live rates (Waaree grouped with Adani)' },
+        {
+            title: 'Adani / Waaree',
+            brand: 'adani',
+            note: 'Adani live rates (Waaree grouped with Adani)',
+            fallback: { title: 'Waaree', brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
+        },
         { title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
     ];
     const techs = [
@@ -3475,8 +3525,11 @@ function generatePriceListPDF(generatedOn = new Date()) {
     const money = value => 'Rs ' + Number(value).toLocaleString('en-IN');
     let first = true;
 
-    groups.forEach(group => {
+    groups.forEach(mainGroup => {
         techs.forEach(tech => {
+            const group = mainGroup.fallback && !isPanelTypeAvailable(mainGroup.brand, tech.type)
+                ? mainGroup.fallback
+                : mainGroup;
             if (!first) doc.addPage('a4', 'landscape');
             first = false;
 
