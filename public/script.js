@@ -2731,10 +2731,10 @@ function displayQuotation(data) {
             + (q.batteryDetails.quantity > 1 ? ` = ${q.batteryDetails.kwhTotal} kWh` : ''), 'battery')]] : []),
         ['Structure', `${getDisplayName(rc.structure, 'Structure')} - ${q.structureBrand}`],
         ['ACDB + DCDB', kitIncludes(q.kitDetails, 'acdb') && kitIncludes(q.kitDetails, 'dcdb')
-            ? `${getDisplayName(rc['acdb-dcdb-combo'], 'Polycab')} (included in kit)`
+            ? `${getDisplayName(rc['acdb-dcdb-combo'], 'Standard')} (included in kit)`
             : kitIncludes(q.kitDetails, 'acdb')
                 ? 'DCDB extra (ACDB included in kit)'
-                : getDisplayName(rc['acdb-dcdb-combo'], 'Polycab')],
+                : getDisplayName(rc['acdb-dcdb-combo'], 'Standard')],
         ['Earthing', markKit(getDisplayName(rc.earthing1mtr, 'Chemical Earthing'), 'earthing1mtr')],
         ['Earthing Wire', getDisplayName(rc.earthingWire, 'Earthing Wire')],
         ['DC Wire', markKit((q.dcCable && q.dcCable.displayName) || getDisplayName(rc.dcWire, 'DC Wire'), 'dcWire')],
@@ -3056,8 +3056,8 @@ async function generatePDF(quotation) {
         ['Armoured Cable', 'Polycab', acWireSpec, 'As per Site'],
         ['Drain Clip', 'Universal 30mm', '30 MM', String(drainClipQty)],
         ['Earthing Set with LA', 'Standard', 'Set', '3'],
-        ['DCDB', 'Polycab', 'Set', '1'],
-        ['ACDB', 'Polycab', 'Set', '1'],
+        ['DCDB', 'Standard', 'Set', '1'],
+        ['ACDB', 'Standard', 'Set', '1'],
         ['Balance of system', 'Standard', 'Set', 'As per System'],
         ['Solar Meter', (rates.components.solarMeter && rates.components.solarMeter.brand) || 'L&T / Lauritz Knudsen', 'Set', '1']
     ].map((row, index) => [String(index + 1), ...row]);

@@ -1618,8 +1618,8 @@
   },
   "components": {
     "acdb-dcdb-combo": {
-      "brand": "POLYCAB",
-      "displayName": "ACDB + DCDB Combo - Polycab",
+      "brand": "STANDARD",
+      "displayName": "ACDB + DCDB Combo - Standard",
       "pricing": {
         "1ph_1_6": 2425,
         "3ph_5_10": 3999,
