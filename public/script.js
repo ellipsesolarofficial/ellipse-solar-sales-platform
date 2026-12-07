@@ -516,8 +516,7 @@ function renderQuotePocketSummary(loanData, availLoan) {
     if (subtitleEl) {
         const perWattOn = document.getElementById('priceMode')
             && document.getElementById('priceMode').value === 'perWatt'
-            && document.getElementById('adminCode')
-            && document.getElementById('adminCode').value === 'racecar';
+            && salesAccessLevel() !== '';
         const perWattRate = perWattOn ? parseFloat(document.getElementById('perWattRate').value) : 0;
         subtitleEl.textContent = perWattRate > 0
             ? `₹${perWattRate} per watt · GST included`
@@ -2754,8 +2753,7 @@ function displayQuotation(data) {
     document.getElementById('quoteMaterialList').innerHTML = materialListHTML;
     
     // Build breakdown HTML - check passcode for internal view
-    const adminCode = document.getElementById('adminCode') ? document.getElementById('adminCode').value : '';
-    const showInternal = adminCode === 'racecar';
+    const showInternal = salesAccessLevel() !== '';
     
     let breakdownHTML = '';
     
@@ -3318,9 +3316,18 @@ _Ellipse Solar - Powering a Greener Tomorrow_ 🌿`;
     window.open(whatsappUrl, '_blank');
 }
 
-function syncPerWattAccess() {
+// 'racecar' opens the sales tools. 'carrace' opens the same tools, and its rate list
+// also shows costing and profit for internal use.
+function salesAccessLevel() {
     const code = document.getElementById('adminCode');
-    const unlocked = code && code.value === 'racecar';
+    const value = code ? code.value : '';
+    if (value === 'carrace') return 'profit';
+    if (value === 'racecar') return 'sales';
+    return '';
+}
+
+function syncPerWattAccess() {
+    const unlocked = salesAccessLevel() !== '';
     const modeGroup = document.getElementById('perWattGroup');
     const rateGroup = document.getElementById('perWattRateGroup');
     const mode = document.getElementById('priceMode');
@@ -3332,8 +3339,7 @@ function syncPerWattAccess() {
 
 function applySalespersonPerWatt(params) {
     params.perWattRate = 0;
-    const code = document.getElementById('adminCode');
-    const unlocked = code && code.value === 'racecar';
+    const unlocked = salesAccessLevel() !== '';
     const mode = document.getElementById('priceMode');
     if (!unlocked || !mode || mode.value !== 'perWatt') return true;
     const rate = parseFloat(document.getElementById('perWattRate').value);
@@ -3488,12 +3494,12 @@ form.addEventListener('submit', async (e) => {
             `;
         }
 
-        const adminCode = document.getElementById('adminCode') ? document.getElementById('adminCode').value : '';
-        window.priceListUnlocked = adminCode === 'racecar';
+        const accessLevel = salesAccessLevel();
+        window.priceListUnlocked = accessLevel !== '';
         if (window.priceListUnlocked) {
             actionsHTML += `
                 <button type="button" onclick="downloadPriceList()" class="btn btn-secondary" style="margin: 10px;">
-                    Generate Price List
+                    ${accessLevel === 'profit' ? 'Generate Price List (Costing + Profit)' : 'Generate Price List'}
                 </button>
             `;
         }
@@ -3514,6 +3520,12 @@ form.addEventListener('submit', async (e) => {
 });
 
 function quoteRateListAmount(brand, panelType, category, systemSize) {
+    return quoteRateListBreakdown(brand, panelType, category, systemSize).final;
+}
+
+// The default quote for one rate list cell, split into costing (material plus fixed
+// charges, before GST), profit, and the final GST-included rate.
+function quoteRateListBreakdown(brand, panelType, category, systemSize) {
     const mixed = category === 'mixed';
     const phaseType = systemSize < THREE_PHASE_FROM_KW ? '1ph' : '3ph';
     // Use the inverter the form selects by default, so the list matches a real quote
@@ -3538,7 +3550,12 @@ function quoteRateListAmount(brand, panelType, category, systemSize) {
         commission: 0,
         discount: 0
     });
-    return Math.round(quotation.breakdown.finalAmount);
+    const b = quotation.breakdown;
+    return {
+        cost: Math.round(b.totalMaterialCost + b.totalAdditionalCharges),
+        profit: Math.round(b.profitAmount),
+        final: Math.round(b.finalAmount)
+    };
 }
 
 function priceListDateParts(now = new Date()) {
@@ -3554,7 +3571,8 @@ function priceListDateParts(now = new Date()) {
     };
 }
 
-function generatePriceListPDF(generatedOn = new Date()) {
+function generatePriceListPDF(generatedOn = new Date(), options = {}) {
+    const withProfit = Boolean(options.withProfit);
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const dated = priceListDateParts(generatedOn);
@@ -3587,7 +3605,7 @@ function generatePriceListPDF(generatedOn = new Date()) {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(16);
             doc.setTextColor(11, 61, 92);
-            doc.text('Ellipse Solar — Telecaller Rate List', 14, 14);
+            doc.text(withProfit ? 'Ellipse Solar — Internal Rate List (Costing + Profit)' : 'Ellipse Solar — Telecaller Rate List', 14, 14);
             doc.setFontSize(10);
             doc.text(`Price list as of ${dated.display}`, 283, 14, { align: 'right' });
             doc.setFontSize(12);
@@ -3597,11 +3615,12 @@ function generatePriceListPDF(generatedOn = new Date()) {
             doc.setTextColor(70, 70, 70);
             doc.text(group.note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
 
-            const headers = ['Capacity', 'Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
-            const colW = [40, 70, 70, 80];
+            const categoryTitles = ['Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
+            const headers = ['Capacity', ...categoryTitles];
+            const colW = withProfit ? [26, 27, 27, 27, 27, 27, 27, 27, 27, 27] : [40, 70, 70, 80];
             const startX = 14;
             let y = 36;
-            const rowH = 8;
+            const rowH = withProfit ? 7 : 8;
 
             const drawRow = (cells, header) => {
                 let x = startX;
@@ -3612,11 +3631,14 @@ function generatePriceListPDF(generatedOn = new Date()) {
                     if (header) {
                         doc.setTextColor(255, 255, 255);
                         doc.setFont('helvetica', 'bold');
+                    } else if (withProfit && i > 0 && i % 3 === 2) {
+                        doc.setTextColor(20, 110, 50);
+                        doc.setFont('helvetica', 'bold');
                     } else {
                         doc.setTextColor(30, 30, 30);
-                        doc.setFont('helvetica', i === 0 ? 'bold' : 'normal');
+                        doc.setFont('helvetica', i === 0 || (withProfit && i > 0 && i % 3 === 0) ? 'bold' : 'normal');
                     }
-                    doc.setFontSize(9);
+                    doc.setFontSize(withProfit ? 8 : 9);
                     const label = String(cell);
                     const tx = i === 0 ? x + 3 : x + colW[i] - 3;
                     doc.text(label, tx, y + 5.4, { align: i === 0 ? 'left' : 'right' });
@@ -3625,6 +3647,48 @@ function generatePriceListPDF(generatedOn = new Date()) {
                 y += rowH;
             };
 
+            if (withProfit) {
+                // Two header rows: each panel category spans its Costing / Profit / Final columns.
+                // jsPDF text changes the fill colour, so each box sets its colours again.
+                const headerCell = (cx, cy, w, h, label, textX, textY, align) => {
+                    doc.setFillColor(11, 61, 92);
+                    doc.setDrawColor(255, 255, 255);
+                    doc.rect(cx, cy, w, h, 'FD');
+                    doc.setTextColor(255, 255, 255);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(8);
+                    doc.text(label, textX, textY, { align });
+                };
+                let x = startX;
+                headerCell(x, y, colW[0], rowH * 2, 'Capacity', x + 3, y + rowH + 1.6, 'left');
+                x += colW[0];
+                categoryTitles.forEach((title, c) => {
+                    const span = colW[1 + c * 3] + colW[2 + c * 3] + colW[3 + c * 3];
+                    headerCell(x, y, span, rowH, title, x + span / 2, y + 4.8, 'center');
+                    x += span;
+                });
+                y += rowH;
+                x = startX + colW[0];
+                categoryTitles.forEach((title, c) => {
+                    ['Costing', 'Profit', 'Final'].forEach((label, k) => {
+                        const w = colW[1 + c * 3 + k];
+                        headerCell(x, y, w, rowH, label, x + w - 3, y + 4.8, 'right');
+                        x += w;
+                    });
+                });
+                doc.setDrawColor(0, 0, 0);
+                y += rowH;
+                sizes.forEach(kw => {
+                    const dcr = quoteRateListBreakdown(group.brand, tech.type, 'dcr', kw);
+                    const ndcr = quoteRateListBreakdown(group.brand, tech.type, 'nonDcr', kw);
+                    const mixed = kw <= 3 ? dcr : quoteRateListBreakdown(group.brand, tech.type, 'mixed', kw);
+                    const cells = [`${kw} kW`];
+                    [dcr, ndcr, mixed].forEach((q, c) => {
+                        cells.push(money(q.cost), money(q.profit), money(q.final) + (c === 2 && kw === 3 ? ' *' : ''));
+                    });
+                    drawRow(cells, false);
+                });
+            } else {
             drawRow(headers, true);
             sizes.forEach(kw => {
                 const dcr = quoteRateListAmount(group.brand, tech.type, 'dcr', kw);
@@ -3637,20 +3701,26 @@ function generatePriceListPDF(generatedOn = new Date()) {
                     money(mixed) + (kw === 3 ? ' *' : '')
                 ], false);
             });
+            }
 
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
             doc.setTextColor(90, 90, 90);
             doc.text(`These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
+            if (withProfit) {
+                doc.text('Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.', 14, y + 13);
+            }
         });
     });
 
-    stampPriceListWatermark(doc, dated);
+    stampPriceListWatermark(doc, dated, withProfit
+        ? `Confidential — Ellipse Solar internal costing and profit as of ${dated.display}. Management only. Do not share or reuse.`
+        : undefined);
     doc.priceListFileDate = dated.file;
     return doc;
 }
 
-function stampPriceListWatermark(doc, dated) {
+function stampPriceListWatermark(doc, dated, footerText) {
     const pageCount = doc.internal.getNumberOfPages();
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -3680,7 +3750,7 @@ function stampPriceListWatermark(doc, dated) {
         doc.setFontSize(7.5);
         doc.setTextColor(140, 40, 40);
         doc.text(
-            `Confidential — Ellipse Solar price list as of ${dated.display}. For company telecallers only. Do not share or reuse.`,
+            footerText || `Confidential — Ellipse Solar price list as of ${dated.display}. For company telecallers only. Do not share or reuse.`,
             pageWidth / 2,
             pageHeight - 6,
             { align: 'center' }
@@ -3701,9 +3771,12 @@ function downloadPriceList() {
     setTimeout(() => {
         try {
             const generatedOn = new Date();
-            const doc = generatePriceListPDF(generatedOn);
+            const withProfit = salesAccessLevel() === 'profit';
+            const doc = generatePriceListPDF(generatedOn, { withProfit });
             const stamp = doc.priceListFileDate || priceListDateParts(generatedOn).file;
-            doc.save(`Ellipse_Solar_Telecaller_Rate_List_${stamp}.pdf`);
+            doc.save(withProfit
+                ? `Ellipse_Solar_Internal_Rate_List_Costing_Profit_${stamp}.pdf`
+                : `Ellipse_Solar_Telecaller_Rate_List_${stamp}.pdf`);
         } catch (error) {
             alert('Error: ' + error.message);
         } finally {
