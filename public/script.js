@@ -3586,10 +3586,11 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
         },
         { title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
     ];
+    // The costing + profit list covers TOPCon only
     const techs = [
         { title: 'TOPCon', type: 'topcon_bifacial' },
         { title: 'MonoPERC', type: 'monoperc_bifacial' }
-    ];
+    ].filter(tech => !withProfit || tech.type === 'topcon_bifacial');
 
     const money = value => 'Rs ' + Number(value).toLocaleString('en-IN');
     let first = true;
@@ -3615,9 +3616,12 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
             doc.setTextColor(70, 70, 70);
             doc.text(group.note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
 
-            const categoryTitles = ['Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
+            // The costing + profit list shows full DCR and full Non-DCR only, with no mixed column
+            const categoryTitles = withProfit
+                ? ['Full DCR', 'Full Non-DCR']
+                : ['Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
             const headers = ['Capacity', ...categoryTitles];
-            const colW = withProfit ? [26, 27, 27, 27, 27, 27, 27, 27, 27, 27] : [40, 70, 70, 80];
+            const colW = withProfit ? [35, 39, 39, 39, 39, 39, 39] : [40, 70, 70, 80];
             const startX = 14;
             let y = 36;
             const rowH = withProfit ? 7 : 8;
@@ -3681,10 +3685,9 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
                 sizes.forEach(kw => {
                     const dcr = quoteRateListBreakdown(group.brand, tech.type, 'dcr', kw);
                     const ndcr = quoteRateListBreakdown(group.brand, tech.type, 'nonDcr', kw);
-                    const mixed = kw <= 3 ? dcr : quoteRateListBreakdown(group.brand, tech.type, 'mixed', kw);
                     const cells = [`${kw} kW`];
-                    [dcr, ndcr, mixed].forEach((q, c) => {
-                        cells.push(money(q.cost), money(q.profit), money(q.final) + (c === 2 && kw === 3 ? ' *' : ''));
+                    [dcr, ndcr].forEach(q => {
+                        cells.push(money(q.cost), money(q.profit), money(q.final));
                     });
                     drawRow(cells, false);
                 });
@@ -3706,7 +3709,9 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
             doc.setTextColor(90, 90, 90);
-            doc.text(`These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
+            doc.text(withProfit
+                ? `These are the prices as of ${dated.display}. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`
+                : `These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
             if (withProfit) {
                 doc.text('Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.', 14, y + 13);
             }
