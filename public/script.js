@@ -2965,7 +2965,7 @@ async function generatePDF(quotation) {
     doc.setTextColor(40, 40, 40);
     doc.text('Add.- Plot NO. 14, AB Heights, Baba Market, Teachers Colony, DCM, Ajmer Road, Jaipur - 302021', 105, y, { align: 'center' });
     y += 4;
-    doc.text('GSTIN: 08GSYPM5879P1Z0 | Mob.- 9216054155, 9216054156', 105, y, { align: 'center' });
+    doc.text('GSTIN: 08AANFE2168G1ZS | Mob.- 9216054155, 9216054156', 105, y, { align: 'center' });
     
     y += 8;
     doc.setDrawColor(180, 180, 180);
