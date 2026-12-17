@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sun from the company logo, sized for Android's icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F2802A" android:pathData="M54,34.7 a19.3,19.3 0 1,1 0,38.6 a19.3,19.3 0 1,1 0,-38.6z" />
+    <path android:fillColor="#F39F2A" android:pathData="M54,41.8 a12.2,12.2 0 0,0 0,24.4z" />
+    <path android:fillColor="#F28925" android:pathData="M54,41.8 a12.2,12.2 0 0,1 0,24.4z" />
+    <path android:strokeColor="#F2802A" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M54,30 V24.9 M54,78 V83.1 M30,54 H24.9 M78,54 H83.1 M37,37 L33.4,33.4 M71,37 L74.6,33.4 M37,71 L33.4,74.6 M71,71 L74.6,74.6" />
+</vector>

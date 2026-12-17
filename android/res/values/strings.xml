@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ellipse Solar</string>
+    <string name="portal_url" translatable="false">https://ellipsesolarofficial.github.io/ellipse-solar-sales-platform/</string>
+    <string name="offline_title">Portal could not open</string>
+    <string name="offline_text">Check the internet and try again. The portal needs internet so that every quotation uses the latest rates.</string>
+    <string name="retry">Try again</string>
+    <string name="saved_title">PDF saved</string>
+    <string name="saved_text">%1$s is in the Downloads folder.</string>
+    <string name="share">Share</string>
+    <string name="open">Open</string>
+    <string name="close">Close</string>
+    <string name="save_failed">The PDF could not be saved.</string>
+    <string name="no_app">No app on this device can open this.</string>
+</resources>

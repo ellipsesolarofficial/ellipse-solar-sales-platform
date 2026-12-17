@@ -1881,11 +1881,6 @@ function formatCurrency(amount) {
     return '₹' + amount.toLocaleString('en-IN');
 }
 
-// Capitalize first letter
-function capitalize(str) {
-    return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
 // Get inverter price - supports both flat pricePerKW and tier-based pricing (e.g., Polycab)
 function getInverterPrice(inverterConfig, capacityKW, phaseType, tierKey) {
     // If inverter has simple pricePerKW, use that
@@ -3270,7 +3265,7 @@ Thank you for your interest in Ellipse Solar. Your quotation for a ${quotation.s
 
 *System Details:*
 - Panel Type: ${quotation.panelType}
-- Inverter: ${capitalize(quotation.inverterType)}
+- Inverter: ${quotation.inverterConfig.name}
 - Est. Annual Generation: ${quotation.technicalDetails.estimatedAnnualGeneration.toLocaleString('en-IN')} kWh/year
 
 For queries, contact us at info@ellipsesolar.com`;
@@ -3810,11 +3805,12 @@ function sendToWhatsApp(phoneNumber) {
     }
 }
 
-// Installed app (tablet or phone): Android can keep the app open for days, so look for a
-// newer portal version whenever it comes to the front and every 5 minutes. A fresh form
-// reloads by itself; once someone has typed, a bar asks first so no entry is lost.
+// Installed app (tablet or phone) or the Android app, whose WebView does not report
+// standalone: Android can keep the app open for days, so look for a newer portal version
+// whenever it comes to the front and every 5 minutes. A fresh form reloads by itself;
+// once someone has typed, a bar asks first so no entry is lost.
 (function keepInstalledAppLatest() {
-    if (!window.matchMedia('(display-mode: standalone)').matches) return;
+    if (!window.EllipseApp && !window.matchMedia('(display-mode: standalone)').matches) return;
 
     const currentVersion = document.getElementById('portalVersion').textContent.trim();
     let formTouched = false;

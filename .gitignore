@@ -8,3 +8,6 @@ Thumbs.db
 .xlsxlib/
 ~$*.xlsx
 
+# Android signing keys never go on GitHub
+*.jks
+*.keystore
