@@ -1739,22 +1739,16 @@
       "description": "DC Wire",
       "byCapacity": [
         {
-          "maxKw": 5,
+          "maxKw": 25,
           "size": "1 core 4 sq mm",
           "spec": "1C x 4 SQmm Copper",
           "displayName": "DC Wire - Polycab Copper 1 Core 4 Sq mm"
         },
         {
-          "maxKw": 10,
+          "maxKw": 50,
           "size": "1 core 6 sq mm",
           "spec": "1C x 6 SQmm Copper",
           "displayName": "DC Wire - Polycab Copper 1 Core 6 Sq mm"
-        },
-        {
-          "maxKw": 50,
-          "size": "1 core 10 sq mm",
-          "spec": "1C x 10 SQmm Copper",
-          "displayName": "DC Wire - Polycab Copper 1 Core 10 Sq mm"
         }
       ]
     },
@@ -1775,7 +1769,7 @@
       "brand": "POLYCAB",
       "displayName": {
         "1ph": "AC Armoured Cable - Polycab Aluminium 2 Core 6 Sq mm",
-        "3ph": "AC Armoured Cable - Polycab Copper 4 Core 10 Sq mm"
+        "3ph": "AC Armoured Cable - Polycab Copper 4 Core 6 Sq mm"
       },
       "pricing": {
         "1ph": {
@@ -1784,29 +1778,23 @@
           "ratePerMeter": 78
         },
         "3ph": {
-          "size": "4 core 10 sq mm",
-          "spec": "4C x 10 SQmm Copper",
+          "size": "4 core 6 sq mm",
+          "spec": "4C x 6 SQmm Copper",
           "ratePerMeter": 125
         }
       },
       "byCapacity": [
         {
-          "maxKw": 20,
-          "size": "4 core 10 sq mm",
-          "spec": "4C x 10 SQmm",
-          "displayName": "AC Armoured Cable - Polycab 4 Core 10 Sq mm"
-        },
-        {
-          "maxKw": 30,
-          "size": "4 core 16 sq mm",
-          "spec": "4C x 16 SQmm",
-          "displayName": "AC Armoured Cable - Polycab 4 Core 16 Sq mm"
+          "maxKw": 25,
+          "size": "4 core 6 sq mm",
+          "spec": "4C x 6 SQmm",
+          "displayName": "AC Armoured Cable - Polycab 4 Core 6 Sq mm"
         },
         {
           "maxKw": 50,
-          "size": "4 core 35 sq mm",
-          "spec": "4C x 35 SQmm",
-          "displayName": "AC Armoured Cable - Polycab 4 Core 35 Sq mm"
+          "size": "4 core 10 sq mm",
+          "spec": "4C x 10 SQmm",
+          "displayName": "AC Armoured Cable - Polycab 4 Core 10 Sq mm"
         }
       ],
       "length": 5,

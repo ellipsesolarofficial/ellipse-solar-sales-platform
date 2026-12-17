@@ -795,7 +795,8 @@ function phaseKeyFrom(phaseType) {
 
 function dcCableSpec(systemKw) {
     const comp = (rates && rates.components && rates.components.dcWire) || {};
-    const band = (comp.byCapacity || []).find(item => systemKw <= item.maxKw);
+    const bands = comp.byCapacity || [];
+    const band = bands.find(item => systemKw <= item.maxKw) || bands[bands.length - 1];
     if (!band) {
         return {
             size: comp.size || '1 core 4 sq mm',
@@ -817,7 +818,7 @@ function acCableSpec(systemKw, phaseType) {
     }
     return {
         size: priced.size || '2 core 6 sq mm ALU',
-        spec: priced.spec || (phase === '3ph' ? '4C x 10 SQmm Copper' : '2C x 6 SQmm Aluminium'),
+        spec: priced.spec || (phase === '3ph' ? '4C x 6 SQmm Copper' : '2C x 6 SQmm Aluminium'),
         displayName: (comp.displayName && comp.displayName[phase]) || 'AC Armoured Cable',
         ratePerMeter: priced.ratePerMeter || 0
     };
@@ -3038,7 +3039,7 @@ async function generatePDF(quotation) {
     const brandConfig = rates.solarPanels[q.panelBrand] || { name: 'INA' };
     const brandName = brandConfig.name;
     const dcWireSpec = (q.dcCable && q.dcCable.spec) || '1C x 4 SQmm Copper';
-    const acWireSpec = (q.acCable && q.acCable.spec) || (phaseText === '1Ph' ? '2C x 6 SQmm Aluminium' : '4C x 10 SQmm Copper');
+    const acWireSpec = (q.acCable && q.acCable.spec) || (phaseText === '1Ph' ? '2C x 6 SQmm Aluminium' : '4C x 6 SQmm Copper');
     const drainClipQty = q.panelCount * ((rates.components.drainClip && rates.components.drainClip.quantityPerPanel) || 2);
     
     // BOM rows - modules always collapse into a single row; DCR/Non-DCR split is internal only
