@@ -3809,3 +3809,54 @@ function sendToWhatsApp(phoneNumber) {
         sendWhatsApp(phoneNumber, window.currentQuotation);
     }
 }
+
+// Installed app (tablet or phone): Android can keep the app open for days, so look for a
+// newer portal version whenever it comes to the front and every 5 minutes. A fresh form
+// reloads by itself; once someone has typed, a bar asks first so no entry is lost.
+(function keepInstalledAppLatest() {
+    if (!window.matchMedia('(display-mode: standalone)').matches) return;
+
+    const currentVersion = document.getElementById('portalVersion').textContent.trim();
+    let formTouched = false;
+    ['input', 'change'].forEach(type => document.addEventListener(type, (e) => {
+        if (e.isTrusted) formTouched = true;
+    }, true));
+
+    function showUpdateBar(version) {
+        let bar = document.getElementById('appUpdateBar');
+        if (!bar) {
+            bar = document.createElement('button');
+            bar.id = 'appUpdateBar';
+            bar.type = 'button';
+            bar.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;padding:16px;'
+                + 'border:0;border-radius:10px;background:#2C3345;color:#fff;font-size:16px;font-weight:600;'
+                + 'font-family:inherit;box-shadow:0 8px 24px rgba(0,0,0,0.25);cursor:pointer;';
+            bar.addEventListener('click', () => window.location.reload());
+            document.body.appendChild(bar);
+        }
+        bar.textContent = `New version ${version} is ready. Finish this quotation, then tap here to update.`;
+    }
+
+    async function checkForUpdate() {
+        if (document.visibilityState !== 'visible') return;
+        try {
+            const response = await fetch(window.location.pathname, { cache: 'no-store' });
+            if (!response.ok) return;
+            const match = (await response.text()).match(/id="portalVersion">\s*([\d.]+)/);
+            if (!match || match[1] === currentVersion) return;
+            // Reload by itself only once per version, so a slow server copy cannot cause a loop.
+            if (!formTouched && sessionStorage.getItem('appReloadedFor') !== match[1]) {
+                sessionStorage.setItem('appReloadedFor', match[1]);
+                window.location.reload();
+            } else {
+                showUpdateBar(match[1]);
+            }
+        } catch (error) {
+            // No internet right now: the next check tries again.
+        }
+    }
+
+    checkForUpdate();
+    document.addEventListener('visibilitychange', checkForUpdate);
+    setInterval(checkForUpdate, 5 * 60 * 1000);
+})();
