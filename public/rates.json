@@ -1621,21 +1621,19 @@
       "brand": "STANDARD",
       "displayName": "ACDB + DCDB Combo - Standard",
       "pricing": {
-        "1ph_1_6": 2425,
-        "3ph_5_10": 3999,
-        "3ph_10_20": 5000
+        "1ph_1_6": 1600,
+        "3ph_5_10": 3200,
+        "3ph_10_20": 3200
       },
       "breakdown": {
         "1ph_1_6": {
           "acdb": 1120,
           "dcdb": 1305,
-          "combo": 2425,
           "maxKw": 6
         },
         "3ph_5_10": {
           "acdb": 2412,
           "dcdb": 1587,
-          "combo": 3999,
           "minKw": 5,
           "maxKw": 10
         }
@@ -1769,7 +1767,7 @@
       "brand": "POLYCAB",
       "displayName": {
         "1ph": "AC Armoured Cable - Polycab Aluminium 2 Core 6 Sq mm",
-        "3ph": "AC Armoured Cable - Polycab Copper 4 Core 6 Sq mm"
+        "3ph": "AC Armoured Cable - Polycab Copper 4 Core 10 Sq mm"
       },
       "pricing": {
         "1ph": {
@@ -1778,18 +1776,12 @@
           "ratePerMeter": 78
         },
         "3ph": {
-          "size": "4 core 6 sq mm",
-          "spec": "4C x 6 SQmm Copper",
+          "size": "4 core 10 sq mm",
+          "spec": "4C x 10 SQmm Copper",
           "ratePerMeter": 125
         }
       },
       "byCapacity": [
-        {
-          "maxKw": 25,
-          "size": "4 core 6 sq mm",
-          "spec": "4C x 6 SQmm",
-          "displayName": "AC Armoured Cable - Polycab 4 Core 6 Sq mm"
-        },
         {
           "maxKw": 50,
           "size": "4 core 10 sq mm",

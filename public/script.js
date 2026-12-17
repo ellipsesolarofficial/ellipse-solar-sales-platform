@@ -812,13 +812,13 @@ function acCableSpec(systemKw, phaseType) {
     const comp = (rates && rates.components && rates.components.acWire) || {};
     const phase = phaseKeyFrom(phaseType);
     const priced = (comp.pricing && comp.pricing[phase]) || {};
-    if (systemKw >= 10 && comp.byCapacity && comp.byCapacity.length) {
+    if (phase === '3ph' && systemKw >= 10 && comp.byCapacity && comp.byCapacity.length) {
         const band = comp.byCapacity.find(item => systemKw <= item.maxKw) || comp.byCapacity[comp.byCapacity.length - 1];
         return { ...band, ratePerMeter: priced.ratePerMeter || 0 };
     }
     return {
         size: priced.size || '2 core 6 sq mm ALU',
-        spec: priced.spec || (phase === '3ph' ? '4C x 6 SQmm Copper' : '2C x 6 SQmm Aluminium'),
+        spec: priced.spec || (phase === '3ph' ? '4C x 10 SQmm Copper' : '2C x 6 SQmm Aluminium'),
         displayName: (comp.displayName && comp.displayName[phase]) || 'AC Armoured Cable',
         ratePerMeter: priced.ratePerMeter || 0
     };
@@ -2289,7 +2289,7 @@ function calculateQuotation(params) {
             return;
         }
         
-        // ACDB + DCDB: Polycab list covers 1ph 1–6 kW and 3ph 5–10 kW only
+        // ACDB + DCDB: one combo rate per phase. The breakdown parts only price kits that include one of the two
         if (key === 'acdb-dcdb-combo') {
             const phase = normalizePhase(phaseType);
             const sizeForDb = kit ? kit.dcKw : numSystemSize;
@@ -3039,7 +3039,7 @@ async function generatePDF(quotation) {
     const brandConfig = rates.solarPanels[q.panelBrand] || { name: 'INA' };
     const brandName = brandConfig.name;
     const dcWireSpec = (q.dcCable && q.dcCable.spec) || '1C x 4 SQmm Copper';
-    const acWireSpec = (q.acCable && q.acCable.spec) || (phaseText === '1Ph' ? '2C x 6 SQmm Aluminium' : '4C x 6 SQmm Copper');
+    const acWireSpec = (q.acCable && q.acCable.spec) || (phaseText === '1Ph' ? '2C x 6 SQmm Aluminium' : '4C x 10 SQmm Copper');
     const drainClipQty = q.panelCount * ((rates.components.drainClip && rates.components.drainClip.quantityPerPanel) || 2);
     
     // BOM rows - modules always collapse into a single row; DCR/Non-DCR split is internal only
