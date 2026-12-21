@@ -3505,12 +3505,48 @@ function quoteRateListBreakdown(brand, category, systemSize) {
         commission: 0,
         discount: 0
     });
+    return priceListAmounts(quotation);
+}
+
+function priceListAmounts(quotation) {
     const b = quotation.breakdown;
     return {
         cost: Math.round(b.totalMaterialCost + b.totalAdditionalCharges),
         profit: Math.round(b.profitAmount),
         final: Math.round(b.finalAmount)
     };
+}
+
+// Tata on-grid kits up to 20 kW, DCR first, at the same price the form quotes
+function priceListTataKits() {
+    const order = kit => [kit.category === 'dcr' ? 0 : 1, kit.dcKw, kit.inverterKw, kit.phase === '1ph' ? 0 : 1];
+    return rates.kits.tata.skus
+        .filter(kit => kit.systemType === 'ongrid' && kit.dcKw < 21)
+        .sort((a, b) => {
+            const [x, y] = [order(a), order(b)];
+            const i = x.findIndex((value, n) => value !== y[n]);
+            return i < 0 ? 0 : x[i] - y[i];
+        })
+        .map(kit => ({
+            kit,
+            ...priceListAmounts(calculateQuotation({
+                systemSize: kit.dcKw,
+                panelBrand: 'tata',
+                panelCapacity: kit.panelWatt,
+                panelCategory: kit.category,
+                kitSku: kit.id,
+                inverterCapacity: kit.inverterKw,
+                inverterBrand: 'kit',
+                systemType: 'ongrid',
+                batteryBackup: 'no',
+                structureBrand: 'tata',
+                phaseType: kit.phase,
+                siteType: 'standard',
+                numberOfFloors: 1,
+                commission: 0,
+                discount: 0
+            }))
+        }));
 }
 
 function priceListDateParts(now = new Date()) {
@@ -3527,24 +3563,22 @@ function priceListDateParts(now = new Date()) {
 }
 
 const PRICE_LIST_SIZES = Array.from({ length: 18 }, (_, i) => i + 3);
+// key is the brand in rates.json. Tata is not here: its kits have fixed prices and get
+// their own page in the PDF.
 const PRICE_LIST_GROUPS = [
-    {
-        key: 'adani',
-        title: 'Adani / Waaree',
-        brand: 'adani',
-        note: 'Adani live rates (Waaree grouped with Adani)'
-    },
-    { key: 'ina', title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
+    { key: 'adani', title: 'Adani' },
+    { key: 'waree', title: 'Waaree' },
+    { key: 'ina', title: 'INA' }
 ];
+
+function noPriceListEdits() {
+    return { panelRates: {}, profitChange: Object.fromEntries(PRICE_LIST_GROUPS.map(({ key }) => [key, {}])) };
+}
 
 // Changes typed in Price List Options. They live only in this page, so a refresh brings
 // back the live rates. Profit is kept as the change from the live profit.
-let priceListEdits = { panelRates: {}, profitChange: { adani: {}, ina: {} } };
-const priceListView = { group: 'ina', category: 'dcr' };
-
-function priceListBrand(groupKey) {
-    return PRICE_LIST_GROUPS.find(group => group.key === groupKey).brand;
-}
+let priceListEdits = noPriceListEdits();
+const priceListView = { group: 'adani', category: 'dcr' };
 
 function priceListIsEdited() {
     return Object.keys(priceListEdits.panelRates).length > 0
@@ -3561,14 +3595,14 @@ function withPriceListRates(work) {
     if (!priceListIsEdited()) return work();
     const liveRates = rates;
     const typed = JSON.parse(JSON.stringify(liveRates));
-    PRICE_LIST_GROUPS.forEach(({ key, brand }) => {
-        const config = typed.solarPanels[brand];
+    PRICE_LIST_GROUPS.forEach(({ key }) => {
+        const config = typed.solarPanels[key];
         ['dcr', 'nonDcr'].forEach(category => {
             const rate = priceListEdits.panelRates[`${key}.${category}`];
             if (rate != null) config.topcon[category].pricePerWatt = rate;
         });
         Object.entries(priceListEdits.profitChange[key]).forEach(([kw, change]) => {
-            const profit = priceListProfit(liveRates.solarPanels[brand], Number(kw)) + change;
+            const profit = priceListProfit(liveRates.solarPanels[key], Number(kw)) + change;
             config.profitByCapacity[kw] = profit;
             if (config.profitByCapacity3ph) config.profitByCapacity3ph[kw] = profit;
         });
@@ -3582,9 +3616,8 @@ function withPriceListRates(work) {
 }
 
 function priceListViewRow(kw) {
-    const brand = priceListBrand(priceListView.group);
     const category = priceListView.category === 'mixed' && kw <= 3 ? 'dcr' : priceListView.category;
-    return withPriceListRates(() => quoteRateListBreakdown(brand, category, kw));
+    return withPriceListRates(() => quoteRateListBreakdown(priceListView.group, category, kw));
 }
 
 function changePriceListProfit(kw, amount) {
@@ -3604,7 +3637,7 @@ function setPriceListFinal(kw, final) {
 
 function setPriceListPanelRate(key, rate) {
     const [groupKey, category] = key.split('.');
-    if (rate === rates.solarPanels[priceListBrand(groupKey)].topcon[category].pricePerWatt) delete priceListEdits.panelRates[key];
+    if (rate === rates.solarPanels[groupKey].topcon[category].pricePerWatt) delete priceListEdits.panelRates[key];
     else priceListEdits.panelRates[key] = rate;
 }
 
@@ -3661,6 +3694,7 @@ function buildPriceListOptions(box) {
             </tbody>
         </table>
         <p class="plo-note">Type a profit or a final rate, the other one follows. One profit is used for DCR and Non-DCR, so both change together.</p>
+        <p class="plo-note">Tata has fixed kit prices, so it cannot be changed here. The PDF lists them on a separate page.</p>
         <p class="plo-status" data-plo="status"></p>
         <button type="button" class="btn btn-primary plo-create" data-plo="create">OK, Create Price List PDF</button>
     `;
@@ -3673,7 +3707,7 @@ function renderPriceListOptions() {
     box.querySelectorAll('[data-panel]').forEach(input => {
         const [groupKey, category] = input.dataset.panel.split('.');
         const typed = priceListEdits.panelRates[input.dataset.panel];
-        input.value = (typed != null ? typed : rates.solarPanels[priceListBrand(groupKey)].topcon[category].pricePerWatt).toFixed(2);
+        input.value = (typed != null ? typed : rates.solarPanels[groupKey].topcon[category].pricePerWatt).toFixed(2);
         input.classList.toggle('changed', typed != null);
     });
     box.querySelectorAll('[data-group]').forEach(button => {
@@ -3749,7 +3783,7 @@ function syncPriceListOptions() {
         if (button.dataset.group) {
             priceListView.group = button.dataset.group;
         } else if (action === 'reset') {
-            priceListEdits = { panelRates: {}, profitChange: { adani: {}, ina: {} } };
+            priceListEdits = noPriceListEdits();
         } else if (action === 'add' || action === 'reduce') {
             const step = Math.abs(number(box.querySelector('[data-plo="step"]'))) || 0;
             PRICE_LIST_SIZES.forEach(kw => changePriceListProfit(kw, (action === 'add' ? step : -step) * kw));
@@ -3765,6 +3799,71 @@ function syncPriceListOptions() {
     });
 })();
 
+const PRICE_LIST_COSTING_NOTE = 'Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.';
+
+function drawPriceListHeading(doc, dated, withProfit, title, note) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(11, 61, 92);
+    doc.text(withProfit ? 'Ellipse Solar — Internal Rate List (Costing + Profit)' : 'Ellipse Solar — Telecaller Rate List', 14, 14);
+    doc.setFontSize(10);
+    doc.text(`Price list as of ${dated.display}`, 283, 14, { align: 'right' });
+    doc.setFontSize(12);
+    doc.text(title, 14, 22);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(70, 70, 70);
+    doc.text(note, 14, 28);
+}
+
+function drawPriceListTataPage(doc, dated, withProfit) {
+    drawPriceListHeading(doc, dated, withProfit, 'Tata  ·  TOPCon kits',
+        'Fixed kit prices. Only these sizes come as a kit. On-grid, GST 8.9% included. No battery.');
+    const money = value => 'Rs ' + value.toLocaleString('en-IN');
+    const columns = [
+        ['Panel type', 34, row => (row.kit.category === 'dcr' ? 'DCR' : 'Non-DCR')],
+        ['Kit size', 34, row => `${row.kit.dcKw} kW`],
+        ['Panels', 27, row => String(row.kit.panels)],
+        ['Inverter', 34, row => `${row.kit.inverterKw} kW`],
+        ['Phase', 27, row => (row.kit.phase === '3ph' ? '3 Phase' : '1 Phase')],
+        ...(withProfit ? [['Costing', 37, row => money(row.cost)], ['Profit', 37, row => money(row.profit)]] : []),
+        ['Final', 39, row => money(row.final)]
+    ];
+    const rowH = 7;
+    let y = 36;
+
+    // jsPDF text changes the fill colour, so each box sets its colours again
+    let x = 14;
+    columns.forEach(([title, width], i) => {
+        doc.setFillColor(11, 61, 92);
+        doc.rect(x, y, width, rowH, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(255, 255, 255);
+        doc.text(title, i ? x + width - 3 : x + 3, y + 4.8, { align: i ? 'right' : 'left' });
+        x += width;
+    });
+    y += rowH;
+
+    doc.setDrawColor(0, 0, 0);
+    priceListTataKits().forEach(row => {
+        x = 14;
+        columns.forEach(([title, width, text], i) => {
+            doc.rect(x, y, width, rowH, 'S');
+            doc.setFont('helvetica', i < 2 || title === 'Final' || title === 'Profit' ? 'bold' : 'normal');
+            if (title === 'Profit') doc.setTextColor(20, 110, 50);
+            else doc.setTextColor(30, 30, 30);
+            doc.text(text(row), i ? x + width - 3 : x + 3, y + 4.8, { align: i ? 'right' : 'left' });
+            x += width;
+        });
+        y += rowH;
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(90, 90, 90);
+    doc.text(`These are the prices as of ${dated.display}. TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
+    if (withProfit) doc.text(PRICE_LIST_COSTING_NOTE, 14, y + 13);
+}
+
 function generatePriceListPDF(generatedOn = new Date(), options = {}) {
     const withProfit = Boolean(options.withProfit);
     const { jsPDF } = window.jspdf;
@@ -3777,26 +3876,16 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
     let first = true;
 
     PRICE_LIST_GROUPS.forEach(group => {
-        let note = edited ? `${group.title} rates` : group.note;
+        let note = `${group.title} ${edited ? 'rates' : 'live rates'}`;
         if (edited && withProfit) {
-            const panel = rates.solarPanels[group.brand].topcon;
+            const panel = rates.solarPanels[group.key].topcon;
             note += `. Panel rate used: DCR Rs ${panel.dcr.pricePerWatt}/W, Non-DCR Rs ${panel.nonDcr.pricePerWatt}/W`;
         }
         if (!first) doc.addPage('a4', 'landscape');
         first = false;
 
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(16);
-        doc.setTextColor(11, 61, 92);
-        doc.text(withProfit ? 'Ellipse Solar — Internal Rate List (Costing + Profit)' : 'Ellipse Solar — Telecaller Rate List', 14, 14);
-        doc.setFontSize(10);
-        doc.text(`Price list as of ${dated.display}`, 283, 14, { align: 'right' });
-        doc.setFontSize(12);
-        doc.text(`${group.title}  ·  TOPCon`, 14, 22);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(70, 70, 70);
-        doc.text(note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
+        drawPriceListHeading(doc, dated, withProfit, `${group.title}  ·  TOPCon`,
+            note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.');
 
         // The costing + profit list shows full DCR and full Non-DCR only, with no mixed column
         const categoryTitles = withProfit
@@ -3865,8 +3954,8 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
             doc.setDrawColor(0, 0, 0);
             y += rowH;
             sizes.forEach(kw => {
-                const dcr = quoteRateListBreakdown(group.brand, 'dcr', kw);
-                const ndcr = quoteRateListBreakdown(group.brand, 'nonDcr', kw);
+                const dcr = quoteRateListBreakdown(group.key, 'dcr', kw);
+                const ndcr = quoteRateListBreakdown(group.key, 'nonDcr', kw);
                 const cells = [`${kw} kW`];
                 [dcr, ndcr].forEach(q => {
                     cells.push(money(q.cost), money(q.profit), money(q.final));
@@ -3876,9 +3965,9 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
         } else {
         drawRow(headers, true);
         sizes.forEach(kw => {
-            const dcr = quoteRateListAmount(group.brand, 'dcr', kw);
-            const ndcr = quoteRateListAmount(group.brand, 'nonDcr', kw);
-            const mixed = kw <= 3 ? dcr : quoteRateListAmount(group.brand, 'mixed', kw);
+            const dcr = quoteRateListAmount(group.key, 'dcr', kw);
+            const ndcr = quoteRateListAmount(group.key, 'nonDcr', kw);
+            const mixed = kw <= 3 ? dcr : quoteRateListAmount(group.key, 'mixed', kw);
             drawRow([
                 `${kw} kW`,
                 money(dcr),
@@ -3895,9 +3984,12 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
             ? `These are the prices as of ${dated.display}. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`
             : `These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
         if (withProfit) {
-            doc.text('Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.', 14, y + 13);
+            doc.text(PRICE_LIST_COSTING_NOTE, 14, y + 13);
         }
     });
+
+    doc.addPage('a4', 'landscape');
+    drawPriceListTataPage(doc, dated, withProfit);
 
     stampPriceListWatermark(doc, dated, withProfit
         ? `Confidential — Ellipse Solar internal costing and profit as of ${dated.display}. Management only. Do not share or reuse.`
