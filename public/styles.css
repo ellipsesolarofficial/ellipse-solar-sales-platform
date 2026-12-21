@@ -285,6 +285,175 @@ main {
     cursor: not-allowed;
 }
 
+/* Price List Options */
+.plo {
+    margin-bottom: 24px;
+    padding: 16px;
+    border: 1px solid var(--border-dark);
+    border-radius: 10px;
+    background: var(--bg-light);
+    font-size: 0.875rem;
+}
+
+.plo-head,
+.plo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.plo-head {
+    justify-content: space-between;
+    font-size: 1rem;
+}
+
+.plo-row {
+    margin-bottom: 12px;
+}
+
+.plo h4 {
+    margin: 18px 0 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.plo-note,
+.plo-status {
+    margin: 4px 0 0;
+    color: var(--text-medium);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.plo-status {
+    margin: 12px 0;
+    color: var(--text-dark);
+    font-weight: 600;
+}
+
+.plo input,
+.plo select,
+.plo-tabs button,
+.plo-row button {
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-white);
+    color: var(--text-dark);
+    font: inherit;
+}
+
+.plo-tabs button,
+.plo-row button {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.plo input:focus,
+.plo select:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+.plo-row select {
+    flex: 1 1 200px;
+}
+
+.plo-row input {
+    width: 64px;
+    text-align: right;
+}
+
+.plo-link {
+    border: 0;
+    background: none;
+    color: var(--primary-dark);
+    font: inherit;
+    font-size: 0.8125rem;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 8px 0;
+}
+
+.plo-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.plo-tabs button.active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+}
+
+.plo-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.plo-table th,
+.plo-table td {
+    padding: 4px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.plo-table thead th {
+    color: var(--text-medium);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.plo-table tbody th,
+.plo-table th:first-child {
+    text-align: left;
+    font-weight: 600;
+}
+
+.plo-table th span {
+    color: var(--text-medium);
+    font-weight: 400;
+}
+
+.plo-table input {
+    width: 100%;
+    min-width: 0;
+    text-align: right;
+}
+
+.plo-sizes th:nth-child(1) { width: 9%; }
+.plo-sizes th:nth-child(2) { width: 26%; }
+.plo-sizes th:nth-child(3) { width: 32%; }
+
+.plo-sizes th,
+.plo-sizes td {
+    padding: 3px;
+}
+
+.plo-sizes input {
+    padding: 8px 6px;
+}
+
+.plo input.changed {
+    border-color: var(--primary-color);
+    background: var(--primary-light);
+    font-weight: 600;
+}
+
+.plo input.loss,
+.plo-status.loss {
+    color: #B42318;
+}
+
+.plo-create {
+    width: 100%;
+}
+
 /* Summary Card */
 .summary-card {
     background: linear-gradient(135deg, #E8621F 0%, #D4550F 100%);

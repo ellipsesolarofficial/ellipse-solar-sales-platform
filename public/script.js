@@ -3331,6 +3331,7 @@ function syncPerWattAccess() {
     const showRate = unlocked && mode && mode.value === 'perWatt';
     if (rateGroup) rateGroup.style.display = showRate ? '' : 'none';
     if (!unlocked && mode) mode.value = 'components';
+    syncPriceListOptions();
 }
 
 function applySalespersonPerWatt(params) {
@@ -3491,8 +3492,7 @@ form.addEventListener('submit', async (e) => {
         }
 
         const accessLevel = salesAccessLevel();
-        window.priceListUnlocked = accessLevel !== '';
-        if (window.priceListUnlocked) {
+        if (accessLevel) {
             actionsHTML += `
                 <button type="button" onclick="downloadPriceList()" class="btn btn-secondary" style="margin: 10px;">
                     ${accessLevel === 'profit' ? 'Generate Price List (Costing + Profit)' : 'Generate Price List'}
@@ -3567,35 +3567,292 @@ function priceListDateParts(now = new Date()) {
     };
 }
 
+const PRICE_LIST_SIZES = Array.from({ length: 18 }, (_, i) => i + 3);
+const PRICE_LIST_GROUPS = [
+    {
+        key: 'adani',
+        title: 'Adani / Waaree',
+        brand: 'adani',
+        note: 'Adani live rates (Waaree grouped with Adani)',
+        fallback: { brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
+    },
+    { key: 'ina', title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
+];
+const PRICE_LIST_TECHS = [
+    { key: 'topcon', title: 'TOPCon', type: 'topcon_bifacial' },
+    { key: 'monoperc', title: 'MonoPERC', type: 'monoperc_bifacial' }
+];
+
+// The costing + profit list covers TOPCon only
+function priceListTechs(withProfit) {
+    return PRICE_LIST_TECHS.filter(tech => !withProfit || tech.key === 'topcon');
+}
+
+function priceListGroupFor(group, tech) {
+    return group.fallback && !isPanelTypeAvailable(group.brand, tech.type)
+        ? { ...group, ...group.fallback }
+        : group;
+}
+
+// Changes typed in Price List Options. They live only in this page, so a refresh brings
+// back the live rates. Profit is kept as the change from the live profit, because the
+// MonoPERC page of Adani / Waaree starts from Waaree's own profit.
+let priceListEdits = { panelRates: {}, profitChange: { adani: {}, ina: {} } };
+const priceListView = { group: 'ina', tech: 'topcon', category: 'dcr' };
+
+function priceListIsEdited() {
+    return Object.keys(priceListEdits.panelRates).length > 0
+        || Object.values(priceListEdits.profitChange).some(changes => Object.keys(changes).length > 0);
+}
+
+function priceListProfit(brandConfig, kw) {
+    return getBrandProfit(brandConfig, kw, kw < THREE_PHASE_FROM_KW ? '1ph' : '3ph');
+}
+
+// Runs work with the typed rates in place of the live ones, so the list uses exactly the
+// same calculation as a quotation.
+function withPriceListRates(work) {
+    if (!priceListIsEdited()) return work();
+    const liveRates = rates;
+    const typed = JSON.parse(JSON.stringify(liveRates));
+    PRICE_LIST_GROUPS.forEach(group => {
+        const brands = new Set();
+        PRICE_LIST_TECHS.forEach(tech => {
+            const brand = priceListGroupFor(group, tech).brand;
+            brands.add(brand);
+            ['dcr', 'nonDcr'].forEach(category => {
+                const rate = priceListEdits.panelRates[`${group.key}.${tech.key}.${category}`];
+                if (rate != null) typed.solarPanels[brand][tech.key][category].pricePerWatt = rate;
+            });
+        });
+        brands.forEach(brand => {
+            const config = typed.solarPanels[brand];
+            Object.entries(priceListEdits.profitChange[group.key]).forEach(([kw, change]) => {
+                const profit = priceListProfit(liveRates.solarPanels[brand], Number(kw)) + change;
+                config.profitByCapacity[kw] = profit;
+                if (config.profitByCapacity3ph) config.profitByCapacity3ph[kw] = profit;
+            });
+        });
+    });
+    rates = typed;
+    try {
+        return work();
+    } finally {
+        rates = liveRates;
+    }
+}
+
+function priceListViewRow(kw) {
+    const tech = PRICE_LIST_TECHS.find(t => t.key === priceListView.tech);
+    const group = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === priceListView.group), tech);
+    const category = priceListView.category === 'mixed' && kw <= 3 ? 'dcr' : priceListView.category;
+    return withPriceListRates(() => quoteRateListBreakdown(group.brand, tech.type, category, kw));
+}
+
+function changePriceListProfit(kw, amount) {
+    const changes = priceListEdits.profitChange[priceListView.group];
+    const total = (changes[kw] || 0) + amount;
+    if (Math.abs(total) < 0.5) delete changes[kw];
+    else changes[kw] = total;
+}
+
+// The final rate decides the profit. The second pass removes the last rupee of rounding.
+function setPriceListFinal(kw, final) {
+    for (let pass = 0; pass < 2; pass++) {
+        const gap = final - priceListViewRow(kw).final;
+        if (gap) changePriceListProfit(kw, gap / (1 + rates.gstRate));
+    }
+}
+
+function setPriceListPanelRate(key, rate) {
+    const [groupKey, techKey, category] = key.split('.');
+    const tech = PRICE_LIST_TECHS.find(t => t.key === techKey);
+    const brand = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === groupKey), tech).brand;
+    if (rate === rates.solarPanels[brand][techKey][category].pricePerWatt) delete priceListEdits.panelRates[key];
+    else priceListEdits.panelRates[key] = rate;
+}
+
+function buildPriceListOptions(box) {
+    const techs = priceListTechs(salesAccessLevel() === 'profit');
+    const categories = [['dcr', 'Full DCR'], ['nonDcr', 'Full Non-DCR']];
+    if (techs.length > 1) categories.push(['mixed', '3 kW DCR + rest Non-DCR']);
+    if (!techs.some(tech => tech.key === priceListView.tech)) priceListView.tech = 'topcon';
+    if (!categories.some(([key]) => key === priceListView.category)) priceListView.category = 'dcr';
+
+    box.innerHTML = `
+        <div class="plo-head">
+            <strong>Price List Options</strong>
+            <button type="button" class="plo-link" data-plo="reset">Reset to live rates</button>
+        </div>
+        <p class="plo-note">For the price list PDF only. Quotations keep the live rates.</p>
+
+        <h4>Panel rate (₹ per watt, before GST)</h4>
+        <table class="plo-table">
+            <thead><tr><th></th><th>DCR</th><th>Non-DCR</th></tr></thead>
+            <tbody>${PRICE_LIST_GROUPS.map(group => techs.map(tech => `
+                <tr>
+                    <th>${group.title}${techs.length > 1 ? `<br><span>${tech.title}</span>` : ''}</th>
+                    ${['dcr', 'nonDcr'].map(category => `
+                    <td><input type="text" inputmode="decimal" autocomplete="off" data-panel="${group.key}.${tech.key}.${category}"
+                        aria-label="${group.title} ${tech.title} ${category === 'dcr' ? 'DCR' : 'Non-DCR'} panel rate"></td>`).join('')}
+                </tr>`).join('')).join('')}
+            </tbody>
+        </table>
+
+        <h4>Profit for each size</h4>
+        <div class="plo-tabs">${PRICE_LIST_GROUPS.map(group => `
+            <button type="button" data-group="${group.key}">${group.title}</button>`).join('')}
+        </div>
+        <label class="plo-row">Show costing and final for
+            <select data-plo="view">${techs.map(tech => categories.map(([key, title]) => `
+                <option value="${tech.key}.${key}">${techs.length > 1 ? `${tech.title}, ` : ''}${title}</option>`).join('')).join('')}
+            </select>
+        </label>
+        <div class="plo-row">
+            <span>All sizes: ₹</span>
+            <input type="text" inputmode="numeric" autocomplete="off" value="500" data-plo="step" aria-label="Rupees per kW">
+            <span>per kW</span>
+            <button type="button" data-plo="add">+ Add</button>
+            <button type="button" data-plo="reduce">− Reduce</button>
+        </div>
+        <table class="plo-table plo-sizes">
+            <thead><tr><th>kW</th><th>Costing</th><th>Profit</th><th>Final (with GST)</th></tr></thead>
+            <tbody>${PRICE_LIST_SIZES.map(kw => `
+                <tr>
+                    <th>${kw}</th>
+                    <td data-cost="${kw}"></td>
+                    <td><input type="text" inputmode="numeric" autocomplete="off" data-profit="${kw}" aria-label="${kw} kW profit"></td>
+                    <td><input type="text" inputmode="numeric" autocomplete="off" data-final="${kw}" aria-label="${kw} kW final rate"></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>
+        <p class="plo-note">Type a profit or a final rate, the other one follows. One profit is used for DCR and Non-DCR, so both change together.</p>
+        <p class="plo-status" data-plo="status"></p>
+        <button type="button" class="btn btn-primary plo-create" data-plo="create">OK, Create Price List PDF</button>
+    `;
+    box.dataset.level = salesAccessLevel();
+}
+
+function renderPriceListOptions() {
+    const box = document.getElementById('priceListOptions');
+    const show = value => Math.round(value).toLocaleString('en-IN');
+    box.querySelectorAll('[data-panel]').forEach(input => {
+        const [groupKey, techKey, category] = input.dataset.panel.split('.');
+        const tech = PRICE_LIST_TECHS.find(t => t.key === techKey);
+        const brand = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === groupKey), tech).brand;
+        const typed = priceListEdits.panelRates[input.dataset.panel];
+        input.value = (typed != null ? typed : rates.solarPanels[brand][techKey][category].pricePerWatt).toFixed(2);
+        input.classList.toggle('changed', typed != null);
+    });
+    box.querySelectorAll('[data-group]').forEach(button => {
+        button.classList.toggle('active', button.dataset.group === priceListView.group);
+    });
+    box.querySelector('[data-plo="view"]').value = `${priceListView.tech}.${priceListView.category}`;
+
+    const changes = priceListEdits.profitChange[priceListView.group];
+    const belowCost = [];
+    PRICE_LIST_SIZES.forEach(kw => {
+        const row = priceListViewRow(kw);
+        const profit = box.querySelector(`[data-profit="${kw}"]`);
+        const final = box.querySelector(`[data-final="${kw}"]`);
+        box.querySelector(`[data-cost="${kw}"]`).textContent = show(row.cost);
+        profit.value = show(row.profit);
+        final.value = show(row.final);
+        [profit, final].forEach(input => {
+            input.classList.toggle('changed', changes[kw] != null);
+            input.classList.toggle('loss', row.profit < 0);
+        });
+        if (row.profit < 0) belowCost.push(`${kw} kW`);
+    });
+
+    const status = box.querySelector('[data-plo="status"]');
+    const count = Object.keys(priceListEdits.panelRates).length
+        + Object.values(priceListEdits.profitChange).reduce((sum, sizes) => sum + Object.keys(sizes).length, 0);
+    status.classList.toggle('loss', belowCost.length > 0);
+    if (belowCost.length) status.textContent = `Selling below costing: ${belowCost.join(', ')}.`;
+    else status.textContent = count
+        ? `${count} value${count > 1 ? 's' : ''} changed from the live rates.`
+        : 'Live rates, nothing changed.';
+}
+
+function syncPriceListOptions() {
+    const box = document.getElementById('priceListOptions');
+    const level = salesAccessLevel();
+    box.hidden = !level || !rates;
+    if (box.hidden) return;
+    if (box.dataset.level !== level) buildPriceListOptions(box);
+    renderPriceListOptions();
+}
+
+(function wirePriceListOptions() {
+    const box = document.getElementById('priceListOptions');
+    const number = input => parseFloat(input.value.replace(/[^\d.-]/g, ''));
+
+    box.addEventListener('change', (e) => {
+        const input = e.target;
+        const value = number(input);
+        const size = Number(input.dataset.profit || input.dataset.final);
+        if (input.dataset.plo === 'view') {
+            [priceListView.tech, priceListView.category] = input.value.split('.');
+        } else if (input.dataset.panel) {
+            if (value > 0) setPriceListPanelRate(input.dataset.panel, value);
+        } else if (input.dataset.profit) {
+            if (Number.isFinite(value)) changePriceListProfit(size, Math.round(value) - priceListViewRow(size).profit);
+        } else if (input.dataset.final) {
+            if (value > 0) setPriceListFinal(size, Math.round(value));
+        } else {
+            return;
+        }
+        renderPriceListOptions();
+    });
+
+    box.addEventListener('click', (e) => {
+        const button = e.target.closest('button');
+        if (!button) return;
+        const action = button.dataset.plo;
+        if (action === 'create') {
+            downloadPriceList();
+            return;
+        }
+        if (button.dataset.group) {
+            priceListView.group = button.dataset.group;
+        } else if (action === 'reset') {
+            priceListEdits = { panelRates: {}, profitChange: { adani: {}, ina: {} } };
+        } else if (action === 'add' || action === 'reduce') {
+            const step = Math.abs(number(box.querySelector('[data-plo="step"]'))) || 0;
+            PRICE_LIST_SIZES.forEach(kw => changePriceListProfit(kw, (action === 'add' ? step : -step) * kw));
+        }
+        renderPriceListOptions();
+    });
+
+    // Enter would submit the quotation form
+    box.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+        e.preventDefault();
+        e.target.blur();
+    });
+})();
+
 function generatePriceListPDF(generatedOn = new Date(), options = {}) {
     const withProfit = Boolean(options.withProfit);
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const dated = priceListDateParts(generatedOn);
-    const sizes = Array.from({ length: 18 }, (_, i) => i + 3);
-    const groups = [
-        {
-            title: 'Adani / Waaree',
-            brand: 'adani',
-            note: 'Adani live rates (Waaree grouped with Adani)',
-            fallback: { brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
-        },
-        { title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
-    ];
-    // The costing + profit list covers TOPCon only
-    const techs = [
-        { title: 'TOPCon', type: 'topcon_bifacial' },
-        { title: 'MonoPERC', type: 'monoperc_bifacial' }
-    ].filter(tech => !withProfit || tech.type === 'topcon_bifacial');
+    const sizes = PRICE_LIST_SIZES;
+    const techs = priceListTechs(withProfit);
+    const edited = priceListIsEdited();
 
     const money = value => 'Rs ' + Number(value).toLocaleString('en-IN');
     let first = true;
 
-    groups.forEach(mainGroup => {
+    PRICE_LIST_GROUPS.forEach(mainGroup => {
         techs.forEach(tech => {
-            const group = mainGroup.fallback && !isPanelTypeAvailable(mainGroup.brand, tech.type)
-                ? { ...mainGroup, ...mainGroup.fallback }
-                : mainGroup;
+            const group = priceListGroupFor(mainGroup, tech);
+            let note = edited ? `${group.title} rates` : group.note;
+            if (edited && withProfit) {
+                const panel = rates.solarPanels[group.brand][tech.key];
+                note += `. Panel rate used: DCR Rs ${panel.dcr.pricePerWatt}/W, Non-DCR Rs ${panel.nonDcr.pricePerWatt}/W`;
+            }
             if (!first) doc.addPage('a4', 'landscape');
             first = false;
 
@@ -3610,7 +3867,7 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
             doc.setTextColor(70, 70, 70);
-            doc.text(group.note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
+            doc.text(note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
 
             // The costing + profit list shows full DCR and full Non-DCR only, with no mixed column
             const categoryTitles = withProfit
@@ -3760,8 +4017,8 @@ function stampPriceListWatermark(doc, dated, footerText) {
 }
 
 function downloadPriceList() {
-    if (!window.priceListUnlocked) {
-        alert('Enter the sales access code and generate a quotation first.');
+    if (!salesAccessLevel()) {
+        alert('Enter the sales access code first.');
         return;
     }
     if (!rates) {
@@ -3773,7 +4030,7 @@ function downloadPriceList() {
         try {
             const generatedOn = new Date();
             const withProfit = salesAccessLevel() === 'profit';
-            const doc = generatePriceListPDF(generatedOn, { withProfit });
+            const doc = withPriceListRates(() => generatePriceListPDF(generatedOn, { withProfit }));
             const stamp = doc.priceListFileDate || priceListDateParts(generatedOn).file;
             doc.save(withProfit
                 ? `Ellipse_Solar_Internal_Rate_List_Costing_Profit_${stamp}.pdf`
