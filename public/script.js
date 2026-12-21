@@ -618,46 +618,22 @@ function refreshLoanDetails() {
     showLoanDetails(lastQuotedFinalAmount);
 }
 
-// A brand can switch off a panel technology it has no stock of ("available": false)
-function isPanelTypeAvailable(panelBrand, panelType) {
-    const techKey = panelType === 'monoperc_bifacial' ? 'monoperc' : 'topcon';
-    const brandConfig = (rates.solarPanels && rates.solarPanels[panelBrand]) || {};
-    return !(brandConfig[techKey] && brandConfig[techKey].available === false);
-}
-
-// Show only the panel types this brand has, and move off one it does not
-function syncPanelTypeOptions() {
-    const select = document.getElementById('panelType');
-    const panelBrand = document.getElementById('panelBrand').value;
-    const options = Array.from(select.options);
-    options.forEach(option => {
-        const available = isPanelTypeAvailable(panelBrand, option.value);
-        option.disabled = !available;
-        option.hidden = !available;
-    });
-    if (!isPanelTypeAvailable(panelBrand, select.value)) {
-        const firstAvailable = options.find(option => !option.disabled);
-        if (firstAvailable) select.value = firstAvailable.value;
-    }
-}
-
-// Available wattages for the selected brand + panel technology.
+// Available TOPCon wattages for the selected brand.
 // DCR / Non-DCR can carry its own list; otherwise (and for mixed) the shared list is used.
-function getBrandCapacityConfig(panelBrand, panelType, panelCategory) {
-    const techKey = panelType === 'monoperc_bifacial' ? 'monoperc' : 'topcon';
+function getBrandCapacityConfig(panelBrand, panelCategory) {
     const brandConfig = (rates.solarPanels && rates.solarPanels[panelBrand]) || rates.solarPanels.ina;
-    const tech = brandConfig[techKey] || {};
+    const tech = brandConfig.topcon || {};
     const categoryCapacities = tech[panelCategory] && tech[panelCategory].capacities;
     const listed = Array.isArray(categoryCapacities) && categoryCapacities.length
         ? categoryCapacities
         : tech.capacities;
     const capacities = Array.isArray(listed) && listed.length
         ? listed
-        : (techKey === 'topcon' ? [600, 610, 615, 620] : [540, 545, 550]);
+        : [600, 610, 615, 620];
     const defaultCapacity = capacities.includes(tech.defaultCapacity)
         ? tech.defaultCapacity
         : capacities[0];
-    return { capacities, defaultCapacity, techKey };
+    return { capacities, defaultCapacity };
 }
 
 function isKitBrand(panelBrand) {
@@ -1015,9 +991,6 @@ function applySelectedKitSku() {
         phaseBeforeAutoSwitch = null;
     }
 
-    const panelTypeSelect = document.getElementById('panelType');
-    if (panelTypeSelect) panelTypeSelect.value = 'topcon_bifacial';
-
     const capacitySelect = document.getElementById('panelCapacity');
     if (capacitySelect) {
         const hasWatt = Array.from(capacitySelect.options).some(opt => Number(opt.value) === kit.panelWatt);
@@ -1196,15 +1169,13 @@ function restoreNonKitSelectors() {
     fillStandardInverterOptions();
 }
 
-// Function to update panel capacity options based on brand, panel type and DCR / Non-DCR
+// Function to update panel capacity options based on brand and DCR / Non-DCR
 function updatePanelCapacityByType(options) {
-    syncPanelTypeOptions();
-    const panelType = document.getElementById('panelType').value;
     const panelBrand = document.getElementById('panelBrand').value;
     const panelCategory = document.getElementById('panelCategory').value;
     const panelCapacitySelect = document.getElementById('panelCapacity');
     const previousWatt = parseInt(panelCapacitySelect.value, 10);
-    const { capacities, defaultCapacity } = getBrandCapacityConfig(panelBrand, panelType, panelCategory);
+    const { capacities, defaultCapacity } = getBrandCapacityConfig(panelBrand, panelCategory);
     const systemSize = parseFloat(document.getElementById('systemSize').value) || 0;
     const sizeAwareDefault = panelBrand === 'waree' && capacities.includes(defaultCapacity)
         ? defaultCapacity
@@ -1690,7 +1661,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const systemSizeSelect = document.getElementById('systemSize');
     const panelCapacitySelect = document.getElementById('panelCapacity');
     const panelBrandSelect = document.getElementById('panelBrand');
-    const panelTypeSelect = document.getElementById('panelType');
     
     // Update panel count when system size or panel capacity changes
     if (systemSizeSelect) {
@@ -1828,9 +1798,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    if (panelTypeSelect) {
-        panelTypeSelect.addEventListener('change', updatePanelCapacityByType);
-    }
     
     // Initial setup - populate capacities based on default panel type
     if (rates) {
@@ -1967,7 +1934,6 @@ function calculateQuotation(params) {
         systemSize, 
         panelBrand, 
         panelCapacity, 
-        panelType,
         panelCategory,
         dcrCapacity,
         nonDcrCapacity,
@@ -1997,7 +1963,7 @@ function calculateQuotation(params) {
     
     // Ensure numeric values are properly parsed
     const numSystemSize = parseFloat(systemSize) || 0;
-    const { capacities: brandCapacities, defaultCapacity: brandDefaultCapacity } = getBrandCapacityConfig(panelBrand, panelType, panelCategory);
+    const { capacities: brandCapacities, defaultCapacity: brandDefaultCapacity } = getBrandCapacityConfig(panelBrand, panelCategory);
     const parsedCapacity = parseInt(panelCapacity, 10);
     const sizeAwareDefault = panelBrand === 'waree' && brandCapacities.includes(brandDefaultCapacity)
         ? brandDefaultCapacity
@@ -2013,16 +1979,10 @@ function calculateQuotation(params) {
     const systemTypeKey = rates.systemTypes[systemType] ? systemType : 'ongrid';
     const systemTypeConfig = rates.systemTypes[systemTypeKey];
     
-    // Determine technology key (monoperc or topcon)
-    const techKey = panelType === 'monoperc_bifacial' ? 'monoperc' : 'topcon';
-    
     // Get panel brand config
     const brandConfig = rates.solarPanels[panelBrand] || rates.solarPanels['ina'];
-    if (!isPanelTypeAvailable(panelBrand, panelType)) {
-        throw new Error(`${brandConfig.name} ${techKey === 'monoperc' ? 'MonoPERC' : 'TOPCon'} panels are not available right now.`);
-    }
     const rateFor = key => {
-        const bucket = (brandConfig[techKey] && brandConfig[techKey][key]) || {};
+        const bucket = (brandConfig.topcon && brandConfig.topcon[key]) || {};
         const byCapacity = bucket.pricePerWattByCapacity || {};
         const specific = byCapacity[String(numPanelCapacity)];
         return specific != null ? specific : (bucket.pricePerWatt || 24);
@@ -3515,13 +3475,13 @@ form.addEventListener('submit', async (e) => {
     }
 });
 
-function quoteRateListAmount(brand, panelType, category, systemSize) {
-    return quoteRateListBreakdown(brand, panelType, category, systemSize).final;
+function quoteRateListAmount(brand, category, systemSize) {
+    return quoteRateListBreakdown(brand, category, systemSize).final;
 }
 
 // The default quote for one rate list cell, split into costing (material plus fixed
 // charges, before GST), profit, and the final GST-included rate.
-function quoteRateListBreakdown(brand, panelType, category, systemSize) {
+function quoteRateListBreakdown(brand, category, systemSize) {
     const mixed = category === 'mixed';
     const phaseType = systemSize < THREE_PHASE_FROM_KW ? '1ph' : '3ph';
     // Use the inverter the form selects by default, so the list matches a real quote
@@ -3530,7 +3490,6 @@ function quoteRateListBreakdown(brand, panelType, category, systemSize) {
         systemSize,
         panelBrand: brand,
         panelCapacity: '',
-        panelType,
         panelCategory: mixed ? 'mixed' : category,
         dcrCapacity: mixed ? 3 : '',
         nonDcrCapacity: mixed ? Math.max(0, systemSize - 3) : '',
@@ -3573,32 +3532,19 @@ const PRICE_LIST_GROUPS = [
         key: 'adani',
         title: 'Adani / Waaree',
         brand: 'adani',
-        note: 'Adani live rates (Waaree grouped with Adani)',
-        fallback: { brand: 'waree', note: 'Waaree live rates (Adani not available in this panel type)' }
+        note: 'Adani live rates (Waaree grouped with Adani)'
     },
     { key: 'ina', title: 'INA / Premier', brand: 'ina', note: 'INA live rates (Premier grouped with INA)' }
 ];
-const PRICE_LIST_TECHS = [
-    { key: 'topcon', title: 'TOPCon', type: 'topcon_bifacial' },
-    { key: 'monoperc', title: 'MonoPERC', type: 'monoperc_bifacial' }
-];
-
-// The costing + profit list covers TOPCon only
-function priceListTechs(withProfit) {
-    return PRICE_LIST_TECHS.filter(tech => !withProfit || tech.key === 'topcon');
-}
-
-function priceListGroupFor(group, tech) {
-    return group.fallback && !isPanelTypeAvailable(group.brand, tech.type)
-        ? { ...group, ...group.fallback }
-        : group;
-}
 
 // Changes typed in Price List Options. They live only in this page, so a refresh brings
-// back the live rates. Profit is kept as the change from the live profit, because the
-// MonoPERC page of Adani / Waaree starts from Waaree's own profit.
+// back the live rates. Profit is kept as the change from the live profit.
 let priceListEdits = { panelRates: {}, profitChange: { adani: {}, ina: {} } };
-const priceListView = { group: 'ina', tech: 'topcon', category: 'dcr' };
+const priceListView = { group: 'ina', category: 'dcr' };
+
+function priceListBrand(groupKey) {
+    return PRICE_LIST_GROUPS.find(group => group.key === groupKey).brand;
+}
 
 function priceListIsEdited() {
     return Object.keys(priceListEdits.panelRates).length > 0
@@ -3615,23 +3561,16 @@ function withPriceListRates(work) {
     if (!priceListIsEdited()) return work();
     const liveRates = rates;
     const typed = JSON.parse(JSON.stringify(liveRates));
-    PRICE_LIST_GROUPS.forEach(group => {
-        const brands = new Set();
-        PRICE_LIST_TECHS.forEach(tech => {
-            const brand = priceListGroupFor(group, tech).brand;
-            brands.add(brand);
-            ['dcr', 'nonDcr'].forEach(category => {
-                const rate = priceListEdits.panelRates[`${group.key}.${tech.key}.${category}`];
-                if (rate != null) typed.solarPanels[brand][tech.key][category].pricePerWatt = rate;
-            });
+    PRICE_LIST_GROUPS.forEach(({ key, brand }) => {
+        const config = typed.solarPanels[brand];
+        ['dcr', 'nonDcr'].forEach(category => {
+            const rate = priceListEdits.panelRates[`${key}.${category}`];
+            if (rate != null) config.topcon[category].pricePerWatt = rate;
         });
-        brands.forEach(brand => {
-            const config = typed.solarPanels[brand];
-            Object.entries(priceListEdits.profitChange[group.key]).forEach(([kw, change]) => {
-                const profit = priceListProfit(liveRates.solarPanels[brand], Number(kw)) + change;
-                config.profitByCapacity[kw] = profit;
-                if (config.profitByCapacity3ph) config.profitByCapacity3ph[kw] = profit;
-            });
+        Object.entries(priceListEdits.profitChange[key]).forEach(([kw, change]) => {
+            const profit = priceListProfit(liveRates.solarPanels[brand], Number(kw)) + change;
+            config.profitByCapacity[kw] = profit;
+            if (config.profitByCapacity3ph) config.profitByCapacity3ph[kw] = profit;
         });
     });
     rates = typed;
@@ -3643,10 +3582,9 @@ function withPriceListRates(work) {
 }
 
 function priceListViewRow(kw) {
-    const tech = PRICE_LIST_TECHS.find(t => t.key === priceListView.tech);
-    const group = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === priceListView.group), tech);
+    const brand = priceListBrand(priceListView.group);
     const category = priceListView.category === 'mixed' && kw <= 3 ? 'dcr' : priceListView.category;
-    return withPriceListRates(() => quoteRateListBreakdown(group.brand, tech.type, category, kw));
+    return withPriceListRates(() => quoteRateListBreakdown(brand, category, kw));
 }
 
 function changePriceListProfit(kw, amount) {
@@ -3665,18 +3603,14 @@ function setPriceListFinal(kw, final) {
 }
 
 function setPriceListPanelRate(key, rate) {
-    const [groupKey, techKey, category] = key.split('.');
-    const tech = PRICE_LIST_TECHS.find(t => t.key === techKey);
-    const brand = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === groupKey), tech).brand;
-    if (rate === rates.solarPanels[brand][techKey][category].pricePerWatt) delete priceListEdits.panelRates[key];
+    const [groupKey, category] = key.split('.');
+    if (rate === rates.solarPanels[priceListBrand(groupKey)].topcon[category].pricePerWatt) delete priceListEdits.panelRates[key];
     else priceListEdits.panelRates[key] = rate;
 }
 
 function buildPriceListOptions(box) {
-    const techs = priceListTechs(salesAccessLevel() === 'profit');
     const categories = [['dcr', 'Full DCR'], ['nonDcr', 'Full Non-DCR']];
-    if (techs.length > 1) categories.push(['mixed', '3 kW DCR + rest Non-DCR']);
-    if (!techs.some(tech => tech.key === priceListView.tech)) priceListView.tech = 'topcon';
+    if (salesAccessLevel() === 'sales') categories.push(['mixed', '3 kW DCR + rest Non-DCR']);
     if (!categories.some(([key]) => key === priceListView.category)) priceListView.category = 'dcr';
 
     box.innerHTML = `
@@ -3686,16 +3620,16 @@ function buildPriceListOptions(box) {
         </div>
         <p class="plo-note">For the price list PDF only. Quotations keep the live rates.</p>
 
-        <h4>Panel rate (₹ per watt, before GST)</h4>
+        <h4>TOPCon panel rate (₹ per watt, before GST)</h4>
         <table class="plo-table">
             <thead><tr><th></th><th>DCR</th><th>Non-DCR</th></tr></thead>
-            <tbody>${PRICE_LIST_GROUPS.map(group => techs.map(tech => `
+            <tbody>${PRICE_LIST_GROUPS.map(group => `
                 <tr>
-                    <th>${group.title}${techs.length > 1 ? `<br><span>${tech.title}</span>` : ''}</th>
+                    <th>${group.title}</th>
                     ${['dcr', 'nonDcr'].map(category => `
-                    <td><input type="text" inputmode="decimal" autocomplete="off" data-panel="${group.key}.${tech.key}.${category}"
-                        aria-label="${group.title} ${tech.title} ${category === 'dcr' ? 'DCR' : 'Non-DCR'} panel rate"></td>`).join('')}
-                </tr>`).join('')).join('')}
+                    <td><input type="text" inputmode="decimal" autocomplete="off" data-panel="${group.key}.${category}"
+                        aria-label="${group.title} ${category === 'dcr' ? 'DCR' : 'Non-DCR'} panel rate"></td>`).join('')}
+                </tr>`).join('')}
             </tbody>
         </table>
 
@@ -3704,8 +3638,8 @@ function buildPriceListOptions(box) {
             <button type="button" data-group="${group.key}">${group.title}</button>`).join('')}
         </div>
         <label class="plo-row">Show costing and final for
-            <select data-plo="view">${techs.map(tech => categories.map(([key, title]) => `
-                <option value="${tech.key}.${key}">${techs.length > 1 ? `${tech.title}, ` : ''}${title}</option>`).join('')).join('')}
+            <select data-plo="view">${categories.map(([key, title]) => `
+                <option value="${key}">${title}</option>`).join('')}
             </select>
         </label>
         <div class="plo-row">
@@ -3737,17 +3671,15 @@ function renderPriceListOptions() {
     const box = document.getElementById('priceListOptions');
     const show = value => Math.round(value).toLocaleString('en-IN');
     box.querySelectorAll('[data-panel]').forEach(input => {
-        const [groupKey, techKey, category] = input.dataset.panel.split('.');
-        const tech = PRICE_LIST_TECHS.find(t => t.key === techKey);
-        const brand = priceListGroupFor(PRICE_LIST_GROUPS.find(g => g.key === groupKey), tech).brand;
+        const [groupKey, category] = input.dataset.panel.split('.');
         const typed = priceListEdits.panelRates[input.dataset.panel];
-        input.value = (typed != null ? typed : rates.solarPanels[brand][techKey][category].pricePerWatt).toFixed(2);
+        input.value = (typed != null ? typed : rates.solarPanels[priceListBrand(groupKey)].topcon[category].pricePerWatt).toFixed(2);
         input.classList.toggle('changed', typed != null);
     });
     box.querySelectorAll('[data-group]').forEach(button => {
         button.classList.toggle('active', button.dataset.group === priceListView.group);
     });
-    box.querySelector('[data-plo="view"]').value = `${priceListView.tech}.${priceListView.category}`;
+    box.querySelector('[data-plo="view"]').value = priceListView.category;
 
     const changes = priceListEdits.profitChange[priceListView.group];
     const belowCost = [];
@@ -3793,7 +3725,7 @@ function syncPriceListOptions() {
         const value = number(input);
         const size = Number(input.dataset.profit || input.dataset.final);
         if (input.dataset.plo === 'view') {
-            [priceListView.tech, priceListView.category] = input.value.split('.');
+            priceListView.category = input.value;
         } else if (input.dataset.panel) {
             if (value > 0) setPriceListPanelRate(input.dataset.panel, value);
         } else if (input.dataset.profit) {
@@ -3839,136 +3771,132 @@ function generatePriceListPDF(generatedOn = new Date(), options = {}) {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const dated = priceListDateParts(generatedOn);
     const sizes = PRICE_LIST_SIZES;
-    const techs = priceListTechs(withProfit);
     const edited = priceListIsEdited();
 
     const money = value => 'Rs ' + Number(value).toLocaleString('en-IN');
     let first = true;
 
-    PRICE_LIST_GROUPS.forEach(mainGroup => {
-        techs.forEach(tech => {
-            const group = priceListGroupFor(mainGroup, tech);
-            let note = edited ? `${group.title} rates` : group.note;
-            if (edited && withProfit) {
-                const panel = rates.solarPanels[group.brand][tech.key];
-                note += `. Panel rate used: DCR Rs ${panel.dcr.pricePerWatt}/W, Non-DCR Rs ${panel.nonDcr.pricePerWatt}/W`;
-            }
-            if (!first) doc.addPage('a4', 'landscape');
-            first = false;
+    PRICE_LIST_GROUPS.forEach(group => {
+        let note = edited ? `${group.title} rates` : group.note;
+        if (edited && withProfit) {
+            const panel = rates.solarPanels[group.brand].topcon;
+            note += `. Panel rate used: DCR Rs ${panel.dcr.pricePerWatt}/W, Non-DCR Rs ${panel.nonDcr.pricePerWatt}/W`;
+        }
+        if (!first) doc.addPage('a4', 'landscape');
+        first = false;
 
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(16);
-            doc.setTextColor(11, 61, 92);
-            doc.text(withProfit ? 'Ellipse Solar — Internal Rate List (Costing + Profit)' : 'Ellipse Solar — Telecaller Rate List', 14, 14);
-            doc.setFontSize(10);
-            doc.text(`Price list as of ${dated.display}`, 283, 14, { align: 'right' });
-            doc.setFontSize(12);
-            doc.text(`${group.title}  ·  ${tech.title}`, 14, 22);
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8);
-            doc.setTextColor(70, 70, 70);
-            doc.text(note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(16);
+        doc.setTextColor(11, 61, 92);
+        doc.text(withProfit ? 'Ellipse Solar — Internal Rate List (Costing + Profit)' : 'Ellipse Solar — Telecaller Rate List', 14, 14);
+        doc.setFontSize(10);
+        doc.text(`Price list as of ${dated.display}`, 283, 14, { align: 'right' });
+        doc.setFontSize(12);
+        doc.text(`${group.title}  ·  TOPCon`, 14, 22);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(70, 70, 70);
+        doc.text(note + '. On-grid, GST 8.9% included. No battery. 1 Phase for 3-5 kW, 3 Phase for 6-20 kW.', 14, 28);
 
-            // The costing + profit list shows full DCR and full Non-DCR only, with no mixed column
-            const categoryTitles = withProfit
-                ? ['Full DCR', 'Full Non-DCR']
-                : ['Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
-            const headers = ['Capacity', ...categoryTitles];
-            const colW = withProfit ? [35, 39, 39, 39, 39, 39, 39] : [40, 70, 70, 80];
-            const startX = 14;
-            let y = 36;
-            const rowH = withProfit ? 7 : 8;
+        // The costing + profit list shows full DCR and full Non-DCR only, with no mixed column
+        const categoryTitles = withProfit
+            ? ['Full DCR', 'Full Non-DCR']
+            : ['Full DCR', 'Full Non-DCR', '3 kW DCR + rest Non-DCR'];
+        const headers = ['Capacity', ...categoryTitles];
+        const colW = withProfit ? [35, 39, 39, 39, 39, 39, 39] : [40, 70, 70, 80];
+        const startX = 14;
+        let y = 36;
+        const rowH = withProfit ? 7 : 8;
 
-            const drawRow = (cells, header) => {
-                let x = startX;
-                cells.forEach((cell, i) => {
-                    doc.setFillColor(header ? 11 : (y % 16 < 8 ? 244 : 255), header ? 61 : 248, header ? 92 : 250);
-                    if (header) doc.setFillColor(11, 61, 92);
-                    doc.rect(x, y, colW[i], rowH, header ? 'F' : 'S');
-                    if (header) {
-                        doc.setTextColor(255, 255, 255);
-                        doc.setFont('helvetica', 'bold');
-                    } else if (withProfit && i > 0 && i % 3 === 2) {
-                        doc.setTextColor(20, 110, 50);
-                        doc.setFont('helvetica', 'bold');
-                    } else {
-                        doc.setTextColor(30, 30, 30);
-                        doc.setFont('helvetica', i === 0 || (withProfit && i > 0 && i % 3 === 0) ? 'bold' : 'normal');
-                    }
-                    doc.setFontSize(withProfit ? 8 : 9);
-                    const label = String(cell);
-                    const tx = i === 0 ? x + 3 : x + colW[i] - 3;
-                    doc.text(label, tx, y + 5.4, { align: i === 0 ? 'left' : 'right' });
-                    x += colW[i];
-                });
-                y += rowH;
-            };
-
-            if (withProfit) {
-                // Two header rows: each panel category spans its Costing / Profit / Final columns.
-                // jsPDF text changes the fill colour, so each box sets its colours again.
-                const headerCell = (cx, cy, w, h, label, textX, textY, align) => {
-                    doc.setFillColor(11, 61, 92);
-                    doc.setDrawColor(255, 255, 255);
-                    doc.rect(cx, cy, w, h, 'FD');
+        const drawRow = (cells, header) => {
+            let x = startX;
+            cells.forEach((cell, i) => {
+                doc.setFillColor(header ? 11 : (y % 16 < 8 ? 244 : 255), header ? 61 : 248, header ? 92 : 250);
+                if (header) doc.setFillColor(11, 61, 92);
+                doc.rect(x, y, colW[i], rowH, header ? 'F' : 'S');
+                if (header) {
                     doc.setTextColor(255, 255, 255);
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(8);
-                    doc.text(label, textX, textY, { align });
-                };
-                let x = startX;
-                headerCell(x, y, colW[0], rowH * 2, 'Capacity', x + 3, y + rowH + 1.6, 'left');
-                x += colW[0];
-                categoryTitles.forEach((title, c) => {
-                    const span = colW[1 + c * 3] + colW[2 + c * 3] + colW[3 + c * 3];
-                    headerCell(x, y, span, rowH, title, x + span / 2, y + 4.8, 'center');
-                    x += span;
-                });
-                y += rowH;
-                x = startX + colW[0];
-                categoryTitles.forEach((title, c) => {
-                    ['Costing', 'Profit', 'Final'].forEach((label, k) => {
-                        const w = colW[1 + c * 3 + k];
-                        headerCell(x, y, w, rowH, label, x + w - 3, y + 4.8, 'right');
-                        x += w;
-                    });
-                });
-                doc.setDrawColor(0, 0, 0);
-                y += rowH;
-                sizes.forEach(kw => {
-                    const dcr = quoteRateListBreakdown(group.brand, tech.type, 'dcr', kw);
-                    const ndcr = quoteRateListBreakdown(group.brand, tech.type, 'nonDcr', kw);
-                    const cells = [`${kw} kW`];
-                    [dcr, ndcr].forEach(q => {
-                        cells.push(money(q.cost), money(q.profit), money(q.final));
-                    });
-                    drawRow(cells, false);
-                });
-            } else {
-            drawRow(headers, true);
-            sizes.forEach(kw => {
-                const dcr = quoteRateListAmount(group.brand, tech.type, 'dcr', kw);
-                const ndcr = quoteRateListAmount(group.brand, tech.type, 'nonDcr', kw);
-                const mixed = kw <= 3 ? dcr : quoteRateListAmount(group.brand, tech.type, 'mixed', kw);
-                drawRow([
-                    `${kw} kW`,
-                    money(dcr),
-                    money(ndcr),
-                    money(mixed) + (kw === 3 ? ' *' : '')
-                ], false);
+                } else if (withProfit && i > 0 && i % 3 === 2) {
+                    doc.setTextColor(20, 110, 50);
+                    doc.setFont('helvetica', 'bold');
+                } else {
+                    doc.setTextColor(30, 30, 30);
+                    doc.setFont('helvetica', i === 0 || (withProfit && i > 0 && i % 3 === 0) ? 'bold' : 'normal');
+                }
+                doc.setFontSize(withProfit ? 8 : 9);
+                const label = String(cell);
+                const tx = i === 0 ? x + 3 : x + colW[i] - 3;
+                doc.text(label, tx, y + 5.4, { align: i === 0 ? 'left' : 'right' });
+                x += colW[i];
             });
-            }
+            y += rowH;
+        };
 
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8);
-            doc.setTextColor(90, 90, 90);
-            doc.text(withProfit
-                ? `These are the prices as of ${dated.display}. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`
-                : `These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
-            if (withProfit) {
-                doc.text('Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.', 14, y + 13);
-            }
+        if (withProfit) {
+            // Two header rows: each panel category spans its Costing / Profit / Final columns.
+            // jsPDF text changes the fill colour, so each box sets its colours again.
+            const headerCell = (cx, cy, w, h, label, textX, textY, align) => {
+                doc.setFillColor(11, 61, 92);
+                doc.setDrawColor(255, 255, 255);
+                doc.rect(cx, cy, w, h, 'FD');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(8);
+                doc.text(label, textX, textY, { align });
+            };
+            let x = startX;
+            headerCell(x, y, colW[0], rowH * 2, 'Capacity', x + 3, y + rowH + 1.6, 'left');
+            x += colW[0];
+            categoryTitles.forEach((title, c) => {
+                const span = colW[1 + c * 3] + colW[2 + c * 3] + colW[3 + c * 3];
+                headerCell(x, y, span, rowH, title, x + span / 2, y + 4.8, 'center');
+                x += span;
+            });
+            y += rowH;
+            x = startX + colW[0];
+            categoryTitles.forEach((title, c) => {
+                ['Costing', 'Profit', 'Final'].forEach((label, k) => {
+                    const w = colW[1 + c * 3 + k];
+                    headerCell(x, y, w, rowH, label, x + w - 3, y + 4.8, 'right');
+                    x += w;
+                });
+            });
+            doc.setDrawColor(0, 0, 0);
+            y += rowH;
+            sizes.forEach(kw => {
+                const dcr = quoteRateListBreakdown(group.brand, 'dcr', kw);
+                const ndcr = quoteRateListBreakdown(group.brand, 'nonDcr', kw);
+                const cells = [`${kw} kW`];
+                [dcr, ndcr].forEach(q => {
+                    cells.push(money(q.cost), money(q.profit), money(q.final));
+                });
+                drawRow(cells, false);
+            });
+        } else {
+        drawRow(headers, true);
+        sizes.forEach(kw => {
+            const dcr = quoteRateListAmount(group.brand, 'dcr', kw);
+            const ndcr = quoteRateListAmount(group.brand, 'nonDcr', kw);
+            const mixed = kw <= 3 ? dcr : quoteRateListAmount(group.brand, 'mixed', kw);
+            drawRow([
+                `${kw} kW`,
+                money(dcr),
+                money(ndcr),
+                money(mixed) + (kw === 3 ? ' *' : '')
+            ], false);
         });
+        }
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(90, 90, 90);
+        doc.text(withProfit
+            ? `These are the prices as of ${dated.display}. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`
+            : `These are the prices as of ${dated.display}. * 3 kW mixed is the same as full DCR. Polycab inverter, TATA structure, 1-floor rooftop, no sales category.`, 14, y + 8);
+        if (withProfit) {
+            doc.text('Costing = panels, inverter, structure and other material + transport, commission, DISCOM and civil work, before GST. Final = (Costing + Profit) + 8.9% GST.', 14, y + 13);
+        }
     });
 
     stampPriceListWatermark(doc, dated, withProfit

@@ -180,7 +180,6 @@ GROUPS = [
 ]
 TECHS = [
     ("TOPCon", "topcon"),
-    ("MonoPERC", "monoperc"),
 ]
 SIZES = list(range(3, 21))
 
